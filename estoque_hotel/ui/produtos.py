@@ -1,13 +1,14 @@
 import tkinter as tk
 import math
 import sqlite3
-from tkinter import ttk, messagebox
+from tkinter import ttk, messagebox, simpledialog
 
-from dados.hotel.database import q, run, execute, commit, rollback
-from dados.estoque import status_estoque, calcular_quantidade_estoque, calcular_valor_unitario_estoque, numero_brasileiro
+from dados.hotel.database import q, run, execute, commit, rollback, servico_produtos
+from dados.estoque import status_estoque, calcular_quantidade_estoque, calcular_valor_unitario_estoque, numero_brasileiro, normalizar_destinacao
 from estoque_hotel.utils import ESTOQUE_SQL, fmt, num, FIN, now
 from estoque_hotel.config import CNPJ_ESTABELECIMENTO
 from ui.design_system import dinheiro, configurar_treeview_responsivo
+from ui import design_system as design
 from ui.dashboard import abrir_conferencia_relatorio, gerar_html_estoque, texto_previa_estoque
 from sessao import sessao
 
@@ -29,9 +30,26 @@ PROD_F = [
     ("nome", "Nome", "entry", None),
     ("unidade", "Unidade de medida", "entry", None),
     ("minimo", "Estoque mínimo", "entry", None),
-    ("finalidade", "Finalidade", "combo_ro", FIN),
+    ("destinacao", "Destinação", "combo_ro", FIN),
+    ("preco_venda", "Preço de venda unitário", "entry", None),
     ("ativo", "Ativo", "check", None),
 ]
+
+
+def _preco_venda_do_formulario(destinacao, texto, parent):
+    if destinacao not in ("Revenda", "Uso e Consumo"):
+        messagebox.showwarning("Destinação obrigatória", "Selecione se o produto é para Revenda ou Uso e Consumo.", parent=parent)
+        return False, None
+    if destinacao == "Uso e Consumo":
+        return True, None
+    try:
+        preco = numero_brasileiro(texto, None)
+    except (TypeError, ValueError):
+        preco = None
+    if preco is None or not math.isfinite(preco) or preco <= 0:
+        messagebox.showwarning("Preço de venda inválido", "Informe um preço de venda maior que zero para produtos de Revenda.", parent=parent)
+        return False, None
+    return True, preco
 
 
 pt = None
@@ -378,8 +396,18 @@ def prod_edit(root, new=False):
         if pid
         else {
             "ativo": 1,
-            "finalidade": "uso e consumo"
+            "destinacao": "",
+            "preco_venda": "",
         }
+    )
+    atual["destinacao"] = normalizar_destinacao(atual.get("destinacao")) or ""
+    preco_anterior = atual.get("preco_venda") if pid else None
+    if preco_anterior == "":
+        preco_anterior = None
+    preco_atual = atual.get("preco_venda")
+    atual["preco_venda"] = (
+        "" if preco_atual in (None, "")
+        else f"{float(preco_atual):.2f}".replace(".", ",")
     )
 
     campos_estoque_inicial = {}
@@ -398,6 +426,7 @@ def prod_edit(root, new=False):
         PROD_F,
         atual,
         extra_content=conteudo_extra,
+        conditional_fields={"preco_venda": ("destinacao", "Revenda")},
     )
 
     if (
@@ -406,6 +435,30 @@ def prod_edit(root, new=False):
         or not r["nome"].strip()
     ):
         return
+
+    destinacao = r["destinacao"]
+    preco_ok, preco_venda = _preco_venda_do_formulario(destinacao, r.get("preco_venda", ""), root)
+    if not preco_ok:
+        return
+    justificativa = None
+    mudou_preco = pid and (
+        (preco_anterior is None) != (preco_venda is None)
+        or (preco_anterior is not None and preco_venda is not None
+            and float(preco_anterior) != float(preco_venda))
+    )
+    mudou_destinacao = pid and normalizar_destinacao(atual.get("destinacao")) != destinacao
+    if mudou_destinacao or mudou_preco:
+        justificativa = simpledialog.askstring(
+            "Justificativa obrigatória",
+            "Informe o motivo da alteração da destinação ou do preço de venda:",
+            parent=root,
+        )
+        if justificativa is None:
+            return
+        justificativa = justificativa.strip()
+        if not justificativa:
+            messagebox.showwarning("Justificativa obrigatória", "Informe uma justificativa para continuar.", parent=root)
+            return
 
     dados_estoque_inicial = (
         ler_estoque_inicial(campos_estoque_inicial, root) if new else (0, 1, 0, 0, 0)
@@ -419,37 +472,28 @@ def prod_edit(root, new=False):
         r["nome"].strip(),
         r["unidade"].strip(),
         num(r["minimo"], 0.0),
-        r["finalidade"],
+        destinacao,
+        atual.get("finalidade") if pid else ("venda" if destinacao == "Revenda" else "uso e consumo"),
+        preco_venda,
         int(r["ativo"]),
     )
 
     if pid:
-
-        run(
-            """
-            UPDATE produtos
-            SET codigo=?,
-                nome=?,
-                unidade=?,
-                minimo=?,
-                finalidade=?,
-                ativo=?
-            WHERE id=?
-            """,
-            valores + (pid,)
+        servico_produtos.atualizar_produto(
+            pid, codigo=valores[0], nome=valores[1], unidade=valores[2],
+            minimo=valores[3], destinacao=destinacao, preco_venda=preco_venda,
+            ativo=valores[7], justificativa=justificativa,
         )
 
     else:
         try:
-            cursor = execute(
-                """
-                INSERT INTO produtos
-                (codigo, nome, unidade, minimo, finalidade, ativo)
-                VALUES (?,?,?,?,?,?)
-                """,
-                valores,
+            execute("BEGIN IMMEDIATE")
+            novo_pid = servico_produtos.criar_produto(
+                codigo=valores[0], nome=valores[1], unidade=valores[2],
+                minimo=valores[3], destinacao=destinacao,
+                finalidade=valores[5], preco_venda=preco_venda,
+                ativo=valores[7],
             )
-            novo_pid = cursor.lastrowid
             if quantidade_estoque_inicial > 0:
                 observacao = (
                     "Saldo informado manualmente durante o cadastro do produto. "
@@ -531,12 +575,14 @@ def prod_del():
         "SELECT data_hora, motivo FROM ajustes_estoque WHERE produto_id=? LIMIT 1",
         (pid,)
     )
+    historico_destinacao = q("SELECT 1 FROM historico_destinacao WHERE produto_id=? LIMIT 1", (pid,))
+    historico_preco = q("SELECT 1 FROM historico_precos_venda WHERE produto_id=? LIMIT 1", (pid,))
 
     # --------------------------------------------------------
     # PRODUTO COM MOVIMENTAÇÃO
     # --------------------------------------------------------
 
-    if nota or saida or ajuste:
+    if nota or saida or ajuste or historico_destinacao or historico_preco:
 
         if nota:
 
@@ -557,13 +603,15 @@ def prod_del():
                 "Ele não pode ser excluído.\n"
                 "Deseja apenas inativá-lo?"
             )
-        else:
+        elif ajuste:
             msg = (
                 f"Este produto possui um ajuste de estoque registrado em {ajuste[0]['data_hora']} "
                 f"({ajuste[0]['motivo']}).\n\n"
                 "Ele não pode ser excluído para preservar o histórico.\n"
                 "Deseja apenas inativá-lo?"
             )
+        else:
+            msg = "Este produto possui histórico de destinação ou preço e não pode ser excluído. Deseja apenas inativá-lo?"
 
         if messagebox.askyesno(
             "Produto em uso",
@@ -683,11 +731,11 @@ def criar_aba_produtos(notebook, root):
             ("cod", "Código", 100),
             ("nome", "Produto", 230),
             ("un", "Unidade", 70),
-            ("est", "Estoque", 90),
-            ("min", "Mínimo", 80),
-            ("valor", "Valor Unitário", 125),
+            ("est", "Quantidade em estoque", 155),
+            ("min", "Estoque mínimo", 105),
+            ("valor", "Valor unitário", 125),
             ("ativo", "Ativo", 60),
-            ("status", "Status", 140),
+            ("status", "Situação", 140),
         ],
     )
 
@@ -696,7 +744,7 @@ def criar_aba_produtos(notebook, root):
     ttk.Label(estado_vazio, text="Cadastre um produto ou ajuste a busca para ver resultados.", style="AppSubtitle.TLabel").pack(pady=(0, 12))
     ttk.Button(estado_vazio, text="Cadastrar primeiro produto", command=lambda: prod_edit(root, True), style="Primario.TButton").pack()
 
-    pt.tag_configure("low", foreground="#A16207")
+    pt.tag_configure("low", foreground=design.PALETA["warning"])
 
     # ========================================================
     # BOTÕES
@@ -738,6 +786,12 @@ def criar_aba_produtos(notebook, root):
         lambda *_: prod_refresh()
     )
 
+    def atualizar_ao_selecionar(_event=None):
+        if str(notebook.select()) == str(aba):
+            prod_refresh()
+
+    notebook.bind("<<NotebookTabChanged>>", atualizar_ao_selecionar, add="+")
+
     # ========================================================
     # CARGA INICIAL
     # ========================================================
@@ -765,10 +819,9 @@ def abrir_relatorio_estoque(root):
     rows = [dict(r) for r in q(ESTOQUE_SQL + " ORDER BY p.nome")]
     win = tk.Toplevel(root)
     win.title("Relatório de Estoque")
-    win.geometry("1000x560")
-    win.minsize(760, 420)
-    win.configure(bg="#F5F7FB")
-    topo = tk.Frame(win, bg="#F5F7FB")
+    design.configurar_janela(win, 1200, 760, 900, 520)
+    win.configure(bg=design.PALETA["bg"])
+    topo = tk.Frame(win, bg=design.PALETA["bg"])
     topo.pack(fill="x", padx=20, pady=(18, 8))
     ttk.Label(topo, text="Relatório de Estoque", style="AppTitle.TLabel").pack(anchor="w")
     ttk.Label(topo, text="Posição atual dos produtos deste estabelecimento.", style="AppSubtitle.TLabel").pack(anchor="w", pady=(2, 0))
@@ -776,12 +829,12 @@ def abrir_relatorio_estoque(root):
     baixos = estados.count("⚠ Estoque baixo")
     zerados = estados.count("✕ Sem estoque")
     valor = sum(float(r["estoque"] or 0) * float(r["valor_unitario"] or 0) for r in rows)
-    tk.Label(win, text=f"Produtos: {len(rows)}    ·    Estoque baixo: {baixos}    ·    Sem estoque: {zerados}    ·    Valor total: {dinheiro(valor)}", bg="#FFFFFF", fg="#1E293B", font=("Segoe UI", 10, "bold"), padx=12, pady=12, anchor="w").pack(fill="x", padx=20, pady=(0, 10))
-    frame = tk.Frame(win, bg="#FFFFFF", highlightbackground="#E2E8F0", highlightthickness=1)
+    tk.Label(win, text=f"Produtos: {len(rows)}    ·    Estoque baixo: {baixos}    ·    Sem estoque: {zerados}    ·    Valor total: {dinheiro(valor)}", bg=design.PALETA["surface"], fg=design.PALETA["text"], font=("Segoe UI", 10, "bold"), padx=14, pady=13, anchor="w").pack(fill="x", padx=20, pady=(0, 12))
+    frame = tk.Frame(win, bg=design.PALETA["surface"], highlightbackground=design.PALETA["border"], highlightthickness=1)
     frame.pack(fill="both", expand=True, padx=20, pady=(0, 18))
     cols = ("codigo", "produto", "unidade", "qtd", "min", "unit", "total", "status")
     tabela = ttk.Treeview(frame, columns=cols, show="headings", style="App.Treeview")
-    colunas = (("codigo", "Código", 85), ("produto", "Produto", 210), ("unidade", "Unidade", 75), ("qtd", "Estoque", 80), ("min", "Mínimo", 75), ("unit", "Valor Unitário", 115), ("total", "Valor Total", 115), ("status", "Status", 130))
+    colunas = (("codigo", "Código", 85), ("produto", "Produto", 210), ("unidade", "Unidade", 75), ("qtd", "Quantidade em estoque", 155), ("min", "Estoque mínimo", 105), ("unit", "Valor unitário", 115), ("total", "Valor total", 115), ("status", "Situação", 130))
     for key, title, _width in colunas:
         tabela.heading(key, text=title)
     barra = ttk.Scrollbar(frame, orient="vertical", command=tabela.yview)

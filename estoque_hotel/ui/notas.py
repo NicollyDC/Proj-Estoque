@@ -432,9 +432,9 @@ def nota_importar_xml():
 
     messagebox.showinfo(
         "Importação concluída",
-        f"{total} itens foram importados.\n"
+        f"Foram importados {total} itens.\n"
         f"Itens vinculados automaticamente: {ok}.\n"
-        f"Itens que precisam de vínculo: {total - ok}."
+        f"Itens que precisam ser vinculados: {total - ok}."
     )
 
     nota_win(

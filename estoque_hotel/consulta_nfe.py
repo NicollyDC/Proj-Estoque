@@ -11,7 +11,7 @@ def validar_chave(chave):
 
     if len(chave) != 44 or not chave.isdigit():
         raise ValueError(
-            "A chave de acesso deve ter exatamente 44 números."
+            "A chave de acesso deve ter exatamente 44 dígitos."
         )
 
     return chave

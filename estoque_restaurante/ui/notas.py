@@ -91,8 +91,8 @@ def validar_destinatario(nota):
 
     if not cnpj_restaurante:
         raise RuntimeError(
-            "O CNPJ do Restaurante ainda não foi configurado "
-            "em estoque_restaurante/config.py."
+            "O CNPJ do Restaurante ainda não foi informado nas "
+            "configurações do sistema."
         )
 
     if cnpj_xml != cnpj_restaurante:
@@ -404,9 +404,9 @@ def nota_importar_xml():
 
     messagebox.showinfo(
         "Importação concluída",
-        f"{total} itens foram importados.\n"
+        f"Foram importados {total} itens.\n"
         f"Itens vinculados automaticamente: {ok}.\n"
-        f"Itens que precisam de vínculo: {total - ok}."
+        f"Itens que precisam ser vinculados: {total - ok}."
     )
 
     nota_win(

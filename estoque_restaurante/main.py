@@ -5,7 +5,8 @@ from ui import design_system as design
 from estoque_restaurante.app_state import salvar
 from estoque_restaurante.utils import ESTOQUE_SQL, fmt
 from ui.design_system import dinheiro
-from dados.restaurante.database import q, sync_tracker
+from dados.restaurante.database import DB, q, sync_tracker
+from dados.sync import get_sync_coordinator
 from ui.dashboard import criar_aba_dashboard
 from ui.sidebar import criar_sidebar
 from ui.usuarios import JanelaUsuarios
@@ -25,20 +26,17 @@ from estoque_restaurante.front import (
 
 def criar_janela_restaurante(painel, ao_fechar=None):
 
+    sessao.selecionar_estabelecimento("restaurante")
+
+    get_sync_coordinator(painel, sync_tracker, DB, "restaurante")
+
     root = tk.Toplevel(painel)
 
     root.title(
         "Controle de Estoque - Restaurante"
     )
 
-    root.geometry(
-        "1150x680"
-    )
-
-    root.minsize(
-        1000,
-        600
-    )
+    design.configurar_janela(root, 1440, 900, 1024, 660)
 
     root.configure(
         bg=FUNDO
@@ -80,15 +78,6 @@ def criar_janela_restaurante(painel, ao_fechar=None):
         style="Restaurante.TNotebook"
     )
 
-    criar_sidebar(
-        area, notebook, "Restaurante", sessao.nome, sessao.perfil, voltar_painel,
-        (lambda: JanelaUsuarios(root)) if sessao.tem_permissao("usuarios.visualizar") else None,
-        "Restaurante.TNotebook",
-        sync_tracker,
-    )
-
-    notebook.pack(side="left", fill="both", expand=True, padx=18, pady=16)
-
     # ========================================================
     # ABAS
     # ========================================================
@@ -110,10 +99,19 @@ def criar_janela_restaurante(painel, ao_fechar=None):
         root
     )
 
-    criar_aba_relatorios(
+    paginas_relatorios = criar_aba_relatorios(
         notebook,
         root
     )
+
+    criar_sidebar(
+        area, notebook, "Restaurante", sessao.nome, sessao.rotulo_perfil(), voltar_painel,
+        (lambda: JanelaUsuarios(root)) if sessao.tem_permissao("usuarios.visualizar") else None,
+        "Restaurante.TNotebook",
+        sync_tracker,
+        paginas_relatorios,
+    )
+    notebook.pack(side="left", fill="both", expand=True, padx=(12, 18), pady=18)
 
     # ========================================================
     # FECHAMENTO

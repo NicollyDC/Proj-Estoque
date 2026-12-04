@@ -12,6 +12,7 @@ env/
 build/
 dist/
 *.spec
+!ProjEstoque.spec
 
 # IDE
 .vscode/
@@ -19,5 +20,10 @@ dist/
 
 # Sistema
 *.log
+.env
+.env.*
+!.env.example
+.supabase/
+supabase/.temp/
 Thumbs.db
 .DS_Store

@@ -1,12 +1,14 @@
 import sqlite3
-from pathlib import Path
 from dados.sync import SyncTracker
+from dados.estoque import migrar_esquema_destinacao
+from dados.paths import database_path
+from dados.servicos_produtos import ServicoProdutos
+from sessao import sessao
 
 
 # ---------------- BANCO DE DADOS ---------------- #
 
-BASE_DIR = Path(__file__).resolve().parent
-DB = BASE_DIR / "estoque.db"
+DB = database_path("restaurante", "estoque.db")
 
 DB.parent.mkdir(parents=True, exist_ok=True)
 
@@ -147,8 +149,12 @@ con.execute("""
     ON ajustes_estoque(produto_id, data_hora)
 """)
 
+migrar_esquema_destinacao(con)
 con.commit()
 sync_tracker = SyncTracker(con)
+servico_produtos = ServicoProdutos(
+    con, sync_tracker, "Restaurante", sessao
+)
 
 
 # ---------------- FUNÇÕES ---------------- #
@@ -158,14 +164,22 @@ def q(sql, parametros=()):
 
 
 def execute(sql, parametros=()):
-    cur = con.execute(sql, parametros)
-    if cur.rowcount > 0:
-        sync_tracker.record_sql(sql, parametros, cur.lastrowid)
-    return cur
+    try:
+        cur = con.execute(sql, parametros)
+        if cur.rowcount > 0:
+            sync_tracker.record_sql(sql, parametros, cur.lastrowid)
+        return cur
+    except Exception:
+        con.rollback()
+        raise
 
 
 def commit():
-    con.commit()
+    try:
+        con.commit()
+    except Exception:
+        con.rollback()
+        raise
 
 
 def rollback():
@@ -173,8 +187,12 @@ def rollback():
 
 
 def run(sql, parametros=()):
-    cur = con.execute(sql, parametros)
-    if cur.rowcount > 0:
-        sync_tracker.record_sql(sql, parametros, cur.lastrowid)
-    con.commit()
-    return cur
+    try:
+        cur = con.execute(sql, parametros)
+        if cur.rowcount > 0:
+            sync_tracker.record_sql(sql, parametros, cur.lastrowid)
+        con.commit()
+        return cur
+    except Exception:
+        con.rollback()
+        raise

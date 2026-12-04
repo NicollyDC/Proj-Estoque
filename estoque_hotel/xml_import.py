@@ -16,7 +16,7 @@ def _processar_xml(raiz):
     inf = raiz.find(".//infNFe")
 
     if inf is None:
-        raise RuntimeError("Arquivo não é uma NF-e")
+        raise RuntimeError("O arquivo não é uma NF-e.")
 
     def pegar(base, tag):
         if base is None:

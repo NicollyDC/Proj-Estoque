@@ -3,7 +3,7 @@ from datetime import datetime
 from dados.hotel.database import q
 from dados.estoque import ESTOQUE_SQL
 
-FIN = ["venda", "uso e consumo"]
+FIN = ["Revenda", "Uso e Consumo"]
 
 TIPOS = ["perda", "uso e consumo", "venda"]
 

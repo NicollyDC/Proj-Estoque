@@ -11,21 +11,21 @@ from ui import design_system as design
 # CORES
 # ============================================================
 
-FUNDO = "#F4F6F8"
-BRANCO = "#FFFFFF"
+FUNDO = design.PALETA["bg"]
+BRANCO = design.PALETA["surface"]
 
-TEXTO = "#1F2937"
-SECUNDARIO = "#6B7280"
+TEXTO = design.PALETA["text"]
+SECUNDARIO = design.PALETA["muted"]
 
-BORDA = "#E5E7EB"
+BORDA = design.PALETA["border"]
 
-AZUL = "#2563EB"
-AZUL_HOVER = "#1D4ED8"
+AZUL = design.PALETA["primary"]
+AZUL_HOVER = design.PALETA["primary_hover"]
 
-VERMELHO = "#DC2626"
+VERMELHO = design.PALETA["danger"]
 
-CINZA = "#F3F4F6"
-CINZA_HOVER = "#E5E7EB"
+CINZA = design.PALETA["surface2"]
+CINZA_HOVER = design.PALETA["danger_soft"]
 
 
 # ============================================================
@@ -248,6 +248,12 @@ class JanelaUsuarios:
 
     def __init__(self, parent):
 
+        self.estabelecimento_contexto = (
+            sessao.estabelecimento
+            if sessao.estabelecimento in {"hotel", "restaurante"}
+            else sessao.estabelecimento_atual
+        )
+
         self.janela = tk.Toplevel(parent)
 
         self.janela.title("Gerenciar usuários")
@@ -356,7 +362,7 @@ class JanelaUsuarios:
 
         style.configure(
             "Usuarios.Treeview.Heading",
-            background="#F9FAFB",
+            background=design.PALETA["surface2"],
             foreground=SECUNDARIO,
             font=("Segoe UI", 9, "bold"),
             padding=7,
@@ -378,6 +384,7 @@ class JanelaUsuarios:
             "nome",
             "usuario",
             "perfil",
+            "estabelecimento",
             "status"
         )
 
@@ -405,7 +412,8 @@ class JanelaUsuarios:
             "id": ("ID", 45, "center"),
             "nome": ("Nome", 245, "w"),
             "usuario": ("Usuário", 165, "w"),
-            "perfil": ("Perfil", 105, "center"),
+            "perfil": ("Perfil", 185, "w"),
+            "estabelecimento": ("Estabelecimento", 150, "w"),
             "status": ("Status", 90, "center")
         }
 
@@ -483,7 +491,7 @@ class JanelaUsuarios:
             largura=98,
             altura=40,
             cor=CINZA,
-            hover="#FEE2E2",
+            hover=design.PALETA["danger_soft"],
             texto_cor=VERMELHO,
             fundo=FUNDO
         ).pack(
@@ -552,13 +560,17 @@ class JanelaUsuarios:
             *self.tabela.get_children()
         )
 
-        for usuario in q(
-            """
-            SELECT id, nome, usuario, perfil, ativo
+        sql = """
+            SELECT id, nome, usuario, perfil, estabelecimento, ativo
             FROM usuarios
-            ORDER BY nome
-            """
-        ):
+        """
+        parametros = ()
+        if self.estabelecimento_contexto and self.estabelecimento_contexto != "geral":
+            sql += " WHERE estabelecimento = ?"
+            parametros = (self.estabelecimento_contexto,)
+        sql += " ORDER BY nome"
+
+        for usuario in q(sql, parametros):
 
             self.tabela.insert(
                 "",
@@ -567,7 +579,13 @@ class JanelaUsuarios:
                     usuario["id"],
                     usuario["nome"],
                     usuario["usuario"],
-                    usuario["perfil"].capitalize(),
+                    "Administrador" if usuario["perfil"] == "admin" else "Usuário comum",
+                    {
+                        "geral": "Todos os estabelecimentos",
+                        "hotel": "Hotel",
+                        "restaurante": "Restaurante",
+                        "ambos": "Hotel e Restaurante",
+                    }.get(usuario["estabelecimento"], "Não definido"),
                     "Ativo"
                     if usuario["ativo"]
                     else "Inativo"
@@ -623,7 +641,15 @@ class JanelaUsuarios:
         usuario_id = int(dados[0])
         usuario = dados[2]
         perfil = dados[3].lower()
-        status = dados[4]
+        estabelecimento_label = dados[4]
+        estabelecimento = {
+            "Todos os estabelecimentos": "geral",
+            "Hotel": "hotel",
+            "Restaurante": "restaurante",
+            "Hotel e Restaurante": "ambos",
+        }.get(estabelecimento_label, "ambos")
+        status = dados[5]
+        perfil = "admin" if perfil == "administrador" else "operador"
 
         if usuario_id == sessao.usuario_id:
 
@@ -651,9 +677,10 @@ class JanelaUsuarios:
                 """
                 SELECT COUNT(*) AS total
                 FROM usuarios
-                WHERE perfil = 'admin'
+                WHERE perfil = 'admin' AND estabelecimento = ?
                 AND ativo = 1
-                """
+                """,
+                (estabelecimento,)
             )[0]["total"]
 
             if total <= 1:
@@ -707,7 +734,7 @@ class JanelaUsuarios:
         usuario_id = int(dados[0])
         usuario = dados[2]
 
-        if dados[4] == "Ativo":
+        if dados[5] == "Ativo":
 
             messagebox.showinfo(
                 "Usuário",
@@ -757,7 +784,7 @@ class JanelaUsuarios:
         usuario_id = int(dados[0])
         usuario = dados[2]
 
-        if dados[4] == "Inativo":
+        if dados[5] == "Inativo":
 
             messagebox.showwarning(
                 "Usuário",
@@ -836,14 +863,22 @@ class JanelaNovoUsuario:
     def __init__(self, parent, ao_salvar):
 
         self.ao_salvar = ao_salvar
+        self.estabelecimento_contexto = getattr(
+            parent, "estabelecimento_contexto", None
+        ) or (
+            sessao.estabelecimento
+            if sessao.estabelecimento in {"hotel", "restaurante"}
+            else sessao.estabelecimento_atual
+        )
 
         self.janela = tk.Toplevel(
             parent.janela
         )
 
         self.janela.title("Novo usuário")
-        self.janela.geometry("440x470")
-        self.janela.resizable(False, False)
+        self.janela.geometry("440x590")
+        self.janela.minsize(420, 560)
+        self.janela.resizable(True, True)
 
         self.janela.configure(
             bg=FUNDO
@@ -868,8 +903,8 @@ class JanelaNovoUsuario:
 
         self.janela.update_idletasks()
 
-        largura = 440
-        altura = 470
+        largura = max(420, min(440, self.janela.winfo_screenwidth() - 40))
+        altura = max(560, min(590, self.janela.winfo_screenheight() - 80))
 
         tela_largura = self.janela.winfo_screenwidth()
         tela_altura = self.janela.winfo_screenheight()
@@ -920,13 +955,15 @@ class JanelaNovoUsuario:
         card, conteudo = criar_card(
             self.janela,
             370,
-            335,
+            415,
             raio=14
         )
 
         card.pack(
+            fill="both",
+            expand=True,
             padx=35,
-            pady=(18, 0)
+            pady=(18, 12)
         )
 
         form = tk.Frame(
@@ -975,7 +1012,7 @@ class JanelaNovoUsuario:
 
         tk.Label(
             form,
-            text="Perfil de acesso",
+            text="Nível de acesso",
             bg=BRANCO,
             fg=TEXTO,
             font=("Segoe UI", 9, "bold")
@@ -987,16 +1024,51 @@ class JanelaNovoUsuario:
         self.perfil = ttk.Combobox(
             form,
             state="readonly",
-            values=("operador", "admin"),
+            values=(
+                ("Usuário comum", "Administrador do estabelecimento")
+                if self.estabelecimento_contexto != "geral"
+                else (
+                    "Usuário comum",
+                    "Administrador do estabelecimento",
+                    "Administrador geral",
+                )
+            ),
             font=("Segoe UI", 9)
         )
 
-        self.perfil.set("operador")
+        self.perfil.set("Usuário comum")
 
         self.perfil.pack(
             fill="x",
             ipady=3
         )
+
+        tk.Label(
+            form,
+            text="Estabelecimento",
+            bg=BRANCO,
+            fg=TEXTO,
+            font=("Segoe UI", 9, "bold")
+        ).pack(anchor="w", pady=(10, 0))
+
+        if self.estabelecimento_contexto in {"hotel", "restaurante"}:
+            self.estabelecimento = ttk.Combobox(
+                form, state="readonly", values=(self.estabelecimento_contexto,),
+                font=("Segoe UI", 9)
+            )
+            self.estabelecimento.set(self.estabelecimento_contexto)
+        else:
+            self.estabelecimento = ttk.Combobox(
+                form, state="readonly",
+                values=("hotel", "restaurante", "ambos"),
+                font=("Segoe UI", 9)
+            )
+            self.estabelecimento.set("hotel")
+
+        self.estabelecimento.pack(fill="x", ipady=3)
+
+        self.perfil.bind("<<ComboboxSelected>>", self.atualizar_estabelecimento)
+        self.atualizar_estabelecimento()
 
         criar_botao(
             self.janela,
@@ -1088,6 +1160,17 @@ class JanelaNovoUsuario:
             )
         )
 
+    def atualizar_estabelecimento(self, _event=None):
+        perfil = self.perfil.get()
+        if perfil == "Administrador geral":
+            self.estabelecimento.set("geral")
+            self.estabelecimento.configure(state="disabled")
+        elif self.estabelecimento_contexto in {"hotel", "restaurante"}:
+            self.estabelecimento.set(self.estabelecimento_contexto)
+            self.estabelecimento.configure(state="disabled")
+        else:
+            self.estabelecimento.configure(state="readonly")
+
     # --------------------------------------------------------
     # SALVAR
     # --------------------------------------------------------
@@ -1102,7 +1185,8 @@ class JanelaNovoUsuario:
 
         senha = self.senha.get()
 
-        perfil = self.perfil.get()
+        perfil_exibido = self.perfil.get()
+        estabelecimento = self.estabelecimento.get()
 
         if not nome or not usuario or not senha:
 
@@ -1135,10 +1219,33 @@ class JanelaNovoUsuario:
 
             return
 
-        if perfil not in (
-            "admin",
-            "operador"
-        ):
+        perfis = {
+            "Usuário comum": "operador",
+            "Administrador do estabelecimento": "admin",
+            "Administrador geral": "admin",
+        }
+        perfil = perfis.get(perfil_exibido)
+        if perfil is None:
+            return
+
+        estabelecimentos = {"hotel", "restaurante", "ambos", "geral"}
+        if estabelecimento not in estabelecimentos:
+            messagebox.showwarning(
+                "Estabelecimento obrigatório",
+                "Selecione o estabelecimento ao qual o usuário terá acesso.",
+                parent=self.janela,
+            )
+            return
+        if perfil_exibido == "Administrador geral":
+            estabelecimento = "geral"
+        elif self.estabelecimento_contexto in {"hotel", "restaurante"}:
+            estabelecimento = self.estabelecimento_contexto
+        elif perfil == "admin" and estabelecimento == "ambos":
+            messagebox.showwarning(
+                "Estabelecimento inválido",
+                "Um administrador deve ser vinculado a apenas um estabelecimento.",
+                parent=self.janela,
+            )
             return
 
         if q(
@@ -1161,15 +1268,16 @@ class JanelaNovoUsuario:
         run(
             """
             INSERT INTO usuarios
-            (usuario, nome, senha_hash, salt, perfil, ativo)
-            VALUES (?, ?, ?, ?, ?, 1)
+            (usuario, nome, senha_hash, salt, perfil, estabelecimento, ativo)
+            VALUES (?, ?, ?, ?, ?, ?, 1)
             """,
             (
                 usuario,
                 nome,
                 senha_hash,
                 salt,
-                perfil
+                perfil,
+                estabelecimento,
             )
         )
 

@@ -101,9 +101,10 @@ def criar_usuario_admin(usuario, nome, senha):
             senha_hash,
             salt,
             perfil,
+            estabelecimento,
             ativo
         )
-        VALUES (?, ?, ?, ?, 'admin', 1)
+        VALUES (?, ?, ?, ?, 'admin', 'geral', 1)
         """,
         (
             usuario,
@@ -155,25 +156,27 @@ def desenhar_retangulo_arredondado(
     raio,
     preenchimento
 ):
-    canvas.create_rectangle(
+    itens = []
+
+    itens.append(canvas.create_rectangle(
         x1 + raio,
         y1,
         x2 - raio,
         y2,
         fill=preenchimento,
         outline=""
-    )
+    ))
 
-    canvas.create_rectangle(
+    itens.append(canvas.create_rectangle(
         x1,
         y1 + raio,
         x2,
         y2 - raio,
         fill=preenchimento,
         outline=""
-    )
+    ))
 
-    canvas.create_arc(
+    itens.append(canvas.create_arc(
         x1,
         y1,
         x1 + raio * 2,
@@ -182,9 +185,9 @@ def desenhar_retangulo_arredondado(
         extent=90,
         fill=preenchimento,
         outline=""
-    )
+    ))
 
-    canvas.create_arc(
+    itens.append(canvas.create_arc(
         x2 - raio * 2,
         y1,
         x2,
@@ -193,9 +196,9 @@ def desenhar_retangulo_arredondado(
         extent=90,
         fill=preenchimento,
         outline=""
-    )
+    ))
 
-    canvas.create_arc(
+    itens.append(canvas.create_arc(
         x1,
         y2 - raio * 2,
         x1 + raio * 2,
@@ -204,9 +207,9 @@ def desenhar_retangulo_arredondado(
         extent=90,
         fill=preenchimento,
         outline=""
-    )
+    ))
 
-    canvas.create_arc(
+    itens.append(canvas.create_arc(
         x2 - raio * 2,
         y2 - raio * 2,
         x2,
@@ -215,7 +218,9 @@ def desenhar_retangulo_arredondado(
         extent=90,
         fill=preenchimento,
         outline=""
-    )
+    ))
+
+    return itens
 
 
 def criar_botao(
@@ -291,7 +296,7 @@ def criar_card(parent, largura, altura):
         bd=0
     )
 
-    desenhar_retangulo_arredondado(
+    itens_fundo = desenhar_retangulo_arredondado(
         canvas,
         1,
         1,
@@ -300,13 +305,15 @@ def criar_card(parent, largura, altura):
         18,
         BRANCO
     )
+    for item in itens_fundo:
+        canvas.addtag_withtag("card-background", item)
 
     conteudo = tk.Frame(
         canvas,
         bg=BRANCO
     )
 
-    canvas.create_window(
+    janela_conteudo = canvas.create_window(
         largura / 2,
         altura / 2,
         window=conteudo,
@@ -314,6 +321,27 @@ def criar_card(parent, largura, altura):
         height=altura - 4
     )
 
+    def redimensionar(event):
+        canvas.delete("card-background")
+        itens_fundo = desenhar_retangulo_arredondado(
+            canvas,
+            1,
+            1,
+            max(2, event.width - 1),
+            max(2, event.height - 1),
+            18,
+            BRANCO
+        )
+        for item in itens_fundo:
+            canvas.addtag_withtag("card-background", item)
+        canvas.coords(janela_conteudo, event.width / 2, event.height / 2)
+        canvas.itemconfigure(
+            janela_conteudo,
+            width=max(1, event.width - 4),
+            height=max(1, event.height - 4),
+        )
+
+    canvas.bind("<Configure>", redimensionar, add="+")
     return canvas, conteudo
 
 
@@ -331,8 +359,9 @@ class TelaPrimeiroAdmin:
         self.janela = tk.Toplevel(root)
 
         self.janela.title("Configuração inicial")
-        self.janela.geometry("480x570")
-        self.janela.resizable(False, False)
+        self.janela.geometry("560x700")
+        self.janela.minsize(460, 580)
+        self.janela.resizable(True, True)
 
         self.janela.configure(bg=FUNDO)
 
@@ -349,20 +378,7 @@ class TelaPrimeiroAdmin:
 
     def centralizar(self):
 
-        self.janela.update_idletasks()
-
-        largura = 480
-        altura = 570
-
-        tela_largura = self.janela.winfo_screenwidth()
-        tela_altura = self.janela.winfo_screenheight()
-
-        x = (tela_largura - largura) // 2
-        y = (tela_altura - altura) // 2
-
-        self.janela.geometry(
-            f"{largura}x{altura}+{x}+{y}"
-        )
+        design.configurar_janela(self.janela, 560, 700, 460, 580)
 
 
     def criar_interface(self):
@@ -374,8 +390,8 @@ class TelaPrimeiroAdmin:
 
         header.pack(
             fill="x",
-            padx=40,
-            pady=(32, 0)
+            padx=44,
+            pady=(30, 0)
         )
 
         tk.Label(
@@ -383,7 +399,7 @@ class TelaPrimeiroAdmin:
             text="Configuração inicial",
             bg=FUNDO,
             fg=TEXTO,
-            font=("Segoe UI", 22, "bold")
+            font=("Segoe UI", 24, "bold")
         ).pack(anchor="w")
 
         tk.Label(
@@ -399,13 +415,15 @@ class TelaPrimeiroAdmin:
 
         card, conteudo = criar_card(
             self.janela,
-            400,
-            410
+            450,
+            430
         )
 
         card.pack(
-            padx=40,
-            pady=(25, 0)
+            fill="both",
+            expand=True,
+            padx=44,
+            pady=(24, 24)
         )
 
         formulario = tk.Frame(
@@ -416,8 +434,8 @@ class TelaPrimeiroAdmin:
         formulario.pack(
             fill="both",
             expand=True,
-            padx=28,
-            pady=25
+            padx=32,
+            pady=28
         )
 
         self.criar_campo(
@@ -507,8 +525,8 @@ class TelaPrimeiroAdmin:
             parent,
             bg=BRANCO,
             fg=TEXTO,
-            relief="solid",
-            bd=1,
+            relief="flat",
+            bd=0,
             highlightthickness=1,
             highlightbackground=BORDA,
             highlightcolor=design.palette()["focus"],
@@ -519,7 +537,7 @@ class TelaPrimeiroAdmin:
 
         entrada.pack(
             fill="x",
-            ipady=7,
+            ipady=9,
             pady=(5, 0)
         )
 
@@ -676,8 +694,9 @@ class TelaLogin:
         self.janela = tk.Toplevel(root)
 
         self.janela.title("Login")
-        self.janela.geometry("460x430")
-        self.janela.resizable(False, False)
+        self.janela.geometry("520x560")
+        self.janela.minsize(440, 480)
+        self.janela.resizable(True, True)
 
         self.janela.configure(bg=FUNDO)
 
@@ -694,20 +713,7 @@ class TelaLogin:
 
     def centralizar(self):
 
-        self.janela.update_idletasks()
-
-        largura = 460
-        altura = 430
-
-        tela_largura = self.janela.winfo_screenwidth()
-        tela_altura = self.janela.winfo_screenheight()
-
-        x = (tela_largura - largura) // 2
-        y = (tela_altura - altura) // 2
-
-        self.janela.geometry(
-            f"{largura}x{altura}+{x}+{y}"
-        )
+        design.configurar_janela(self.janela, 520, 560, 440, 480)
 
 
     def criar_interface(self):
@@ -717,24 +723,24 @@ class TelaLogin:
             bg=FUNDO
         )
 
-        header.pack(fill="x", padx=36, pady=(25, 0))
+        header.pack(fill="x", padx=40, pady=(27, 0))
 
         tk.Label(
-            header, text="▦", bg=FUNDO, fg=design.PALETA["primary"],
-            font=("Segoe UI Symbol", 30, "bold")
-        ).pack(anchor="center", pady=(0, 5))
+            header, text="▦", bg=design.PALETA["primary_soft"], fg=design.PALETA["primary"],
+            font=("Segoe UI Symbol", 25, "bold"), width=2, height=1,
+        ).pack(anchor="center", pady=(0, 12))
 
         tk.Label(
             header,
-            text="Controle de Estoque",
+            text="Controle de estoque",
             bg=FUNDO,
             fg=TEXTO,
-            font=("Segoe UI", 23, "bold")
+            font=("Segoe UI", 24, "bold")
         ).pack(anchor="center")
 
         tk.Label(
             header,
-            text="Gestão simples e inteligente",
+            text="Acesse o controle de estoque do seu estabelecimento",
             bg=FUNDO,
             fg=TEXTO_SECUNDARIO,
             font=("Segoe UI", 10)
@@ -742,13 +748,15 @@ class TelaLogin:
 
         card, conteudo = criar_card(
             self.janela,
-            390,
-            285
+            440,
+            300
         )
 
         card.pack(
-            padx=35,
-            pady=(15, 0)
+            fill="both",
+            expand=True,
+            padx=40,
+            pady=(20, 24)
         )
 
         formulario = tk.Frame(
@@ -759,8 +767,8 @@ class TelaLogin:
         formulario.pack(
             fill="both",
             expand=True,
-            padx=28,
-            pady=27
+            padx=30,
+            pady=28
         )
 
         tk.Label(
@@ -777,8 +785,8 @@ class TelaLogin:
             formulario,
             bg=BRANCO,
             fg=TEXTO,
-            relief="solid",
-            bd=1,
+            relief="flat",
+            bd=0,
             highlightthickness=1,
             highlightbackground=BORDA,
             highlightcolor=design.palette()["focus"],
@@ -788,8 +796,8 @@ class TelaLogin:
 
         self.usuario.pack(
             fill="x",
-            ipady=7,
-            pady=(5, 16)
+            ipady=9,
+            pady=(6, 18)
         )
 
         self.usuario.bind(
@@ -811,8 +819,8 @@ class TelaLogin:
             formulario,
             bg=BRANCO,
             fg=TEXTO,
-            relief="solid",
-            bd=1,
+            relief="flat",
+            bd=0,
             highlightthickness=1,
             highlightbackground=BORDA,
             highlightcolor=design.palette()["focus"],
@@ -824,15 +832,15 @@ class TelaLogin:
         self.senha.pack(
             fill="x",
             ipady=7,
-            pady=(5, 20)
+            pady=(6, 22)
         )
 
         btn = criar_botao(
             formulario,
             "Entrar  →",
             self.entrar,
-            largura=314,
-            altura=42,
+            largura=380,
+            altura=48,
             fundo=BRANCO
         )
 

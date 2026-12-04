@@ -27,23 +27,23 @@ AZUL_HOVER = design.PALETA["primary_hover"]
 AZUL_CLARO = design.PALETA["primary_soft"]
 
 VERDE = design.PALETA["success"]
-VERDE_HOVER = "#15803D"
-VERDE_CLARO = "#EAF7EF"
+VERDE_HOVER = "#166534"
+VERDE_CLARO = design.PALETA["success_soft"]
 
 VERMELHO = design.PALETA["danger"]
 VERMELHO_HOVER = design.PALETA["danger_hover"]
-VERMELHO_CLARO = "#FFF0F0"
+VERMELHO_CLARO = design.PALETA["danger_soft"]
 
 AMARELO = design.PALETA["warning"]
-AMARELO_HOVER = "#B45309"
-AMARELO_CLARO = "#FFF8E5"
+AMARELO_HOVER = "#92400E"
+AMARELO_CLARO = design.PALETA["warning_soft"]
 
 LILAS = design.PALETA["info"]
-LILAS_HOVER = "#6D28D9"
-LILAS_CLARO = "#F1EEFF"
+LILAS_HOVER = "#5B21B6"
+LILAS_CLARO = design.PALETA["info_soft"]
 
-CINZA = "#AAB4C0"
-CINZA_HOVER = "#929EAB"
+CINZA = design.PALETA["muted"]
+CINZA_HOVER = "#475569"
 
 BORDA = design.PALETA["border"]
 LINHA = design.PALETA["surface2"]
@@ -257,7 +257,7 @@ def configurar():
 
     style.map(
         "Padrao.TButton",
-        background=[("active", "#F3F5F8"), ("pressed", "#E9EDF2")],
+        background=[("active", design.PALETA["surface2"]), ("pressed", design.PALETA["border"])],
         foreground=[("active", TEXTO), ("pressed", TEXTO)]
     )
 
@@ -288,7 +288,7 @@ def configurar():
 
     style.configure(
         "App.Treeview.Heading",
-        background="#F8FAFC",
+        background=design.PALETA["surface2"],
         foreground=TEXTO,
         font=(FONTE, 10, "bold"),
         relief="flat",
@@ -307,7 +307,7 @@ def configurar():
 
     style.configure(
         "App.Vertical.TScrollbar",
-        background="#DDE5EF",
+        background=design.PALETA["border"],
         troughcolor=FUNDO,
         borderwidth=0,
         arrowsize=12
@@ -335,7 +335,7 @@ def configurar_notebook_restaurante():
 
     style.map(
         "Restaurante.TNotebook.Tab",
-        background=[("selected", BRANCO), ("active", "#DDEAFF")],
+        background=[("selected", BRANCO), ("active", design.PALETA["primary_soft"])],
         foreground=[("selected", AZUL), ("active", TEXTO)]
     )
 
@@ -405,7 +405,7 @@ def separador(parent):
 # FORMULÁRIO
 # ============================================================
 
-def form(parent, title, fields, values=None, extra_content=None):
+def form(parent, title, fields, values=None, extra_content=None, conditional_fields=None):
     """
     Abre um formulário modal e retorna um dict com os valores,
     ou None se a janela for fechada sem salvar.
@@ -445,8 +445,25 @@ def form(parent, title, fields, values=None, extra_content=None):
 
     # ---------------- campos ----------------
 
-    area = tk.Frame(win, bg=BRANCO)
-    area.pack(fill="both", expand=True, padx=24, pady=8)
+    viewport = tk.Frame(win, bg=BRANCO)
+    viewport.pack(fill="both", expand=True, padx=24, pady=8)
+    viewport.grid_rowconfigure(0, weight=1)
+    viewport.grid_columnconfigure(0, weight=1)
+    canvas = tk.Canvas(viewport, bg=BRANCO, highlightthickness=0, bd=0)
+    barra = ttk.Scrollbar(viewport, orient="vertical", command=canvas.yview)
+    canvas.configure(yscrollcommand=barra.set)
+    canvas.grid(row=0, column=0, sticky="nsew")
+    barra.grid(row=0, column=1, sticky="ns")
+    area = tk.Frame(canvas, bg=BRANCO)
+    janela_area = canvas.create_window((0, 0), window=area, anchor="nw")
+    area.bind(
+        "<Configure>",
+        lambda _event: canvas.configure(scrollregion=canvas.bbox("all")),
+    )
+    canvas.bind(
+        "<Configure>",
+        lambda event: canvas.itemconfigure(janela_area, width=event.width),
+    )
     area.columnconfigure(1, weight=1)
 
     variaveis = {}
@@ -454,13 +471,16 @@ def form(parent, title, fields, values=None, extra_content=None):
 
     for i, (key, label_text, kind, options) in enumerate(fields):
 
-        tk.Label(
+        label = tk.Label(
             area,
             text=label_text,
             bg=BRANCO,
             fg=TEXTO,
-            font=(FONTE, 9, "bold")
-        ).grid(row=i, column=0, sticky="w", padx=(0, 16), pady=6)
+            font=(FONTE, 9, "bold"),
+            wraplength=300,
+            justify="left",
+        )
+        label.grid(row=i, column=0, sticky="w", padx=(0, 16), pady=6)
 
         valor = values.get(key)
 
@@ -516,8 +536,25 @@ def form(parent, title, fields, values=None, extra_content=None):
             )
 
         widget.grid(row=i, column=1, padx=0, pady=6, sticky="ew")
+        widget._proj_form_field = key
 
         variaveis[key] = var
+
+        dependencia = (conditional_fields or {}).get(key)
+        if dependencia:
+            chave_origem, valor_exigido = dependencia
+            origem = variaveis[chave_origem]
+
+            def atualizar_visibilidade(*_, origem=origem, label=label, widget=widget, esperado=valor_exigido):
+                if origem.get() == esperado:
+                    label.grid()
+                    widget.grid()
+                else:
+                    label.grid_remove()
+                    widget.grid_remove()
+
+            origem.trace_add("write", atualizar_visibilidade)
+            atualizar_visibilidade()
 
     if extra_content is not None:
         extra_content(area, len(fields))
@@ -561,12 +598,14 @@ def form(parent, title, fields, values=None, extra_content=None):
     # ---------------- tamanho da janela ----------------
 
     win.update_idletasks()
-
-    largura = max(520, win.winfo_reqwidth())
-    altura = max(180 + len(fields) * 42, win.winfo_reqheight())
-
+    largura_tela = win.winfo_screenwidth()
+    altura_tela = win.winfo_screenheight()
+    largura = min(max(520, win.winfo_reqwidth()), max(420, largura_tela - 64))
+    altura_maxima = max(360, altura_tela - 96)
+    altura = min(max(300, win.winfo_reqheight()), altura_maxima)
     win.geometry(f"{largura}x{altura}")
-    win.resizable(False, False)
+    win.minsize(min(largura, 460), min(altura, 300))
+    win.resizable(True, True)
 
     win.wait_window()
 
@@ -693,7 +732,7 @@ def safe(func):
             return func(*args, **kwargs)
 
         except ValueError as e:
-            messagebox.showerror("Erro", str(e))
+            messagebox.showerror("Dados inválidos", str(e))
 
         except sqlite3.IntegrityError as e:
             texto = str(e).lower()

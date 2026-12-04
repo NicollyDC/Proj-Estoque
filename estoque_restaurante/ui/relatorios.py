@@ -10,29 +10,38 @@ import tempfile
 import webbrowser
 from pathlib import Path
 
-from dados.restaurante.database import q
+from dados.restaurante.database import q, con
 from estoque_restaurante.utils import TIPOS
 from ui.design_system import dinheiro
+from ui.dashboard import ESTILO_RELATORIO_HTML
 from estoque_restaurante.front import tree
 from ui import design_system as design
+from ui.relatorio_gerencial import (
+    criar_conteudo_rolavel,
+    criar_pagina_inicial_relatorios,
+    criar_relatorio_gerencial,
+    gerar_html_fluxo_individual,
+    filtrar_detalhes_fluxo,
+    abrir_html_para_impressao,
+)
 
 
 # ============================================================
 # PALETA ESPECÍFICA DO RELATÓRIO
 # ============================================================
 
-COR_FUNDO_CABECALHO = "#eef4ff"
-COR_TEXTO_TITULO = "#1e3a8a"
-COR_TEXTO_SUB = "#64748b"
+COR_FUNDO_CABECALHO = design.PALETA["surface"]
+COR_TEXTO_TITULO = design.PALETA["text"]
+COR_TEXTO_SUB = design.PALETA["muted"]
 
-COR_CARD_COMPRAS = "#e0f2fe"
-COR_CARD_SAIDAS = "#fde8e8"
-COR_CARD_DIFERENCA = "#e6f6ea"
+COR_CARD_COMPRAS = design.PALETA["primary_soft"]
+COR_CARD_SAIDAS = design.PALETA["danger_soft"]
+COR_CARD_DIFERENCA = design.PALETA["success_soft"]
 
-COR_LINHA_POSITIVO = "#eaf7ee"
-COR_LINHA_ALERTA = "#fdecec"
-COR_LINHA_VAZIA = "#f3f4f6"
-COR_LINHA_NEUTRA = "#ffffff"
+COR_LINHA_POSITIVO = design.PALETA["success_soft"]
+COR_LINHA_ALERTA = design.PALETA["warning_soft"]
+COR_LINHA_VAZIA = design.PALETA["surface2"]
+COR_LINHA_NEUTRA = design.PALETA["surface"]
 
 
 # ============================================================
@@ -55,6 +64,8 @@ root_ref = None
 resumo_compras = None
 resumo_saidas = None
 resumo_diferenca = None
+rt_compras = None
+rt_saidas = None
 
 
 # ============================================================
@@ -561,6 +572,10 @@ def atualizar_relatorio(*_):
     rt.delete(
         *rt.get_children()
     )
+    if rt_compras is not None:
+        rt_compras.delete(*rt_compras.get_children())
+    if rt_saidas is not None:
+        rt_saidas.delete(*rt_saidas.get_children())
 
     periodos = gerar_periodos()
 
@@ -631,6 +646,22 @@ def atualizar_relatorio(*_):
                 ),
             )
         )
+
+    total_compras_individual = 0
+    total_saidas_individual = 0
+    for periodo in periodos:
+        compra = buscar_compras(periodo["inicio"], periodo["fim"])
+        saida = buscar_saidas(periodo["inicio"], periodo["fim"], tipo_filtro)
+        total_compras_individual += compra
+        total_saidas_individual += saida
+        if rt_compras is not None:
+            rt_compras.insert("", "end", values=(periodo["exibicao"], dinheiro(compra)))
+        if rt_saidas is not None:
+            rt_saidas.insert("", "end", values=(periodo["exibicao"], dinheiro(saida)))
+    if rt_compras is not None:
+        rt_compras.insert("", "end", values=("TOTAL", dinheiro(total_compras_individual)))
+    if rt_saidas is not None:
+        rt_saidas.insert("", "end", values=("TOTAL", dinheiro(total_saidas_individual)))
 
     aviso.config(
         text=(
@@ -1020,190 +1051,7 @@ def gerar_html_relatorio(
 
 <title>Relatório de Movimentação de Estoque</title>
 
-<style>
-
-@page {{
-    size: A4 landscape;
-    margin: 12mm;
-}}
-
-* {{
-    box-sizing: border-box;
-}}
-
-body {{
-    margin: 0;
-    padding: 0;
-    font-family: Arial, Helvetica, sans-serif;
-    color: #1f2937;
-    font-size: 11px;
-    background: white;
-}}
-
-.cabecalho {{
-    border-bottom: 2px solid #1f4e79;
-    padding-bottom: 12px;
-    margin-bottom: 16px;
-}}
-
-.titulo {{
-    font-size: 22px;
-    font-weight: bold;
-    color: #17365d;
-    margin-bottom: 4px;
-}}
-
-.subtitulo {{
-    font-size: 13px;
-    color: #6b7280;
-}}
-
-.informacoes {{
-    display: table;
-    width: 100%;
-    margin-bottom: 18px;
-}}
-
-.info-card {{
-    display: table-cell;
-    width: 25%;
-    padding: 8px 12px;
-    border: 1px solid #d1d5db;
-    background: #f8fafc;
-}}
-
-.info-label {{
-    display: block;
-    font-size: 9px;
-    color: #6b7280;
-    text-transform: uppercase;
-    margin-bottom: 4px;
-}}
-
-.info-valor {{
-    font-size: 12px;
-    font-weight: bold;
-}}
-
-.resumo {{
-    display: table;
-    width: 100%;
-    margin-bottom: 18px;
-}}
-
-.resumo-card {{
-    display: table-cell;
-    width: 33.33%;
-    padding: 10px 14px;
-    border: 1px solid #d1d5db;
-}}
-
-.resumo-card + .resumo-card {{
-    border-left: none;
-}}
-
-.resumo-titulo {{
-    font-size: 9px;
-    color: #6b7280;
-    text-transform: uppercase;
-}}
-
-.resumo-valor {{
-    margin-top: 5px;
-    font-size: 16px;
-    font-weight: bold;
-}}
-
-.secao {{
-    font-size: 14px;
-    font-weight: bold;
-    color: #17365d;
-    margin: 18px 0 8px 0;
-}}
-
-table {{
-    width: 100%;
-    border-collapse: collapse;
-    page-break-inside: auto;
-}}
-
-thead {{
-    display: table-header-group;
-}}
-
-tr {{
-    page-break-inside: avoid;
-    page-break-after: auto;
-}}
-
-th {{
-    background: #17365d;
-    color: white;
-    padding: 8px;
-    text-align: left;
-    font-size: 10px;
-}}
-
-td {{
-    border-bottom: 1px solid #d9dee5;
-    padding: 7px 8px;
-    vertical-align: middle;
-}}
-
-td.numero {{
-    text-align: right;
-}}
-
-tr:nth-child(even) {{
-    background: #f8fafc;
-}}
-
-tr.sem-movimentacao {{
-    color: #6b7280;
-}}
-
-tr.alerta {{
-    background: #fff4f4;
-}}
-
-tr.positivo {{
-    background: #f5faf6;
-}}
-
-.total {{
-    background: #e8eef5 !important;
-    font-weight: bold;
-    border-top: 2px solid #17365d;
-}}
-
-.total td {{
-    padding: 9px 8px;
-}}
-
-.rodape {{
-    margin-top: 20px;
-    padding-top: 8px;
-    border-top: 1px solid #d1d5db;
-    font-size: 9px;
-    color: #6b7280;
-}}
-
-.detalhes {{
-    page-break-before: always;
-}}
-
-@media screen {{
-
-    body {{
-        max-width: 1100px;
-        margin: 30px auto;
-        padding: 30px;
-        box-shadow: 0 0 15px rgba(0,0,0,.12);
-    }}
-
-}}
-
-</style>
+<style>{ESTILO_RELATORIO_HTML}</style>
 
 </head>
 
@@ -1542,6 +1390,24 @@ def imprimir_relatorio(
         )
 
 
+def imprimir_fluxo_individual(periodos, tipo_filtro, detalhes, escopo):
+    compras = escopo == "compras"
+    titulo = "Relatório de Fluxo de Compras" if compras else "Relatório de Fluxo de Saídas"
+    totais = [
+        buscar_compras(periodo["inicio"], periodo["fim"])
+        if compras else buscar_saidas(periodo["inicio"], periodo["fim"], tipo_filtro)
+        for periodo in periodos
+    ]
+    linhas = filtrar_detalhes_fluxo(detalhes, "compras" if compras else "saidas")
+    intervalo = f"{formatar_data_br(data_de.get())} até {formatar_data_br(data_ate.get())}" if per.get() == "Dia" else ("Últimos 24 meses" if per.get() == "Mês" else "Últimos 10 anos")
+    filtro = intervalo + (f"; tipo de saída: {tipo.get()}" if not compras else "")
+    documento = gerar_html_fluxo_individual(
+        titulo, "Restaurante", filtro, periodos, totais, linhas,
+        dinheiro, numero_br,
+    )
+    abrir_html_para_impressao(documento, root_ref)
+
+
 # ============================================================
 # JANELA DE VISUALIZAÇÃO
 # ============================================================
@@ -1649,8 +1515,8 @@ def abrir_visualizacao():
         font=("Consolas", 10),
         yscrollcommand=barra_y.set,
         xscrollcommand=barra_x.set,
-        bg="#ffffff",
-        fg="#1f2937",
+        bg=design.PALETA["surface"],
+        fg=design.PALETA["text"],
         relief="solid",
         borderwidth=1,
         padx=10,
@@ -1742,6 +1608,18 @@ def abrir_visualizacao():
 
     ttk.Button(
         rodape,
+        text="Imprimir Fluxo de Saídas",
+        command=lambda: imprimir_fluxo_individual(periodos, tipo_filtro, detalhes, "saidas"),
+    ).pack(side="right", padx=6)
+
+    ttk.Button(
+        rodape,
+        text="Imprimir Fluxo de Compras",
+        command=lambda: imprimir_fluxo_individual(periodos, tipo_filtro, detalhes, "compras"),
+    ).pack(side="right", padx=6)
+
+    ttk.Button(
+        rodape,
         text="Fechar",
         style="Padrao.TButton",
         command=win.destroy
@@ -1768,7 +1646,7 @@ def criar_card_resumo(
         padx=16,
         pady=10,
         highlightthickness=1,
-        highlightbackground="#d1d5db"
+        highlightbackground=cores["border"]
     )
 
     tk.Label(
@@ -1817,16 +1695,23 @@ def criar_aba_relatorios(
     global resumo_compras
     global resumo_saidas
     global resumo_diferenca
+    global rt_compras
+    global rt_saidas
 
     root_ref = root
 
-    aba = ttk.Frame(
-        notebook
+    pagina_inicio = ttk.Frame(notebook)
+    pagina_gerencial = ttk.Frame(notebook)
+    pagina_movimentacoes = ttk.Frame(notebook)
+    notebook.add(pagina_inicio, text="Relatórios")
+    notebook.add(pagina_gerencial, text="Relatório Gerencial")
+    notebook.add(pagina_movimentacoes, text="Compras e Saídas")
+    criar_pagina_inicial_relatorios(
+        notebook, pagina_gerencial, pagina_movimentacoes, pagina_inicio
     )
-
-    notebook.add(
-        aba,
-        text="▥  Relatórios"
+    criar_relatorio_gerencial(pagina_gerencial, con, "Restaurante")
+    aba = criar_conteudo_rolavel(
+        pagina_movimentacoes, design.PALETA["bg"]
     )
 
     # ========================================================
@@ -2160,7 +2045,7 @@ def criar_aba_relatorios(
     rt.tag_configure(
         "vazia",
         background=COR_LINHA_VAZIA,
-        foreground="#6b7280"
+        foreground=design.PALETA["muted"]
     )
 
     rt.tag_configure(
@@ -2215,6 +2100,26 @@ def criar_aba_relatorios(
             pady=6
         )
 
+    def imprimir_fluxo_da_tela(escopo):
+        periodos_atual = gerar_periodos()
+        if not periodos_atual:
+            messagebox.showwarning("Relatório", "Informe um período válido antes de imprimir.", parent=root_ref)
+            return
+        _texto, detalhes_atual = montar_texto_relatorio()
+        imprimir_fluxo_individual(periodos_atual, tipo_valido(), detalhes_atual, escopo)
+
+    compras_box = ttk.LabelFrame(aba, text="Relatório de Fluxo de Compras")
+    compras_box.pack(fill="x", padx=10, pady=6)
+    rt_compras = tree(compras_box, [("periodo", "Período", 180), ("valor", "Compras (R$)", 220)])
+    rt_compras.configure(height=5)
+    ttk.Button(compras_box, text="Imprimir Fluxo de Compras", command=lambda: imprimir_fluxo_da_tela("compras"), style="Padrao.TButton").pack(anchor="e", padx=10, pady=(0, 8))
+
+    saidas_box = ttk.LabelFrame(aba, text="Relatório de Fluxo de Saídas")
+    saidas_box.pack(fill="x", padx=10, pady=6)
+    rt_saidas = tree(saidas_box, [("periodo", "Período", 180), ("valor", "Saídas (R$)", 220)])
+    rt_saidas.configure(height=5)
+    ttk.Button(saidas_box, text="Imprimir Fluxo de Saídas", command=lambda: imprimir_fluxo_da_tela("saidas"), style="Padrao.TButton").pack(anchor="e", padx=10, pady=(0, 8))
+
     # ========================================================
     # EVENTOS
     # ========================================================
@@ -2239,11 +2144,21 @@ def criar_aba_relatorios(
         atualizar_relatorio
     )
 
+    def atualizar_ao_selecionar(_event=None):
+        if str(notebook.select()) == str(pagina_movimentacoes):
+            atualizar_relatorio()
+
+    notebook.bind("<<NotebookTabChanged>>", atualizar_ao_selecionar, add="+")
+
     # ========================================================
     # ESTADO INICIAL
     # ========================================================
 
     atualizar_campos_data()
 
-    return aba
+    return {
+        "inicio": pagina_inicio,
+        "gerencial": pagina_gerencial,
+        "movimentacoes": pagina_movimentacoes,
+    }
 

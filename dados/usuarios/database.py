@@ -1,9 +1,8 @@
 import sqlite3
-from pathlib import Path
+from dados.paths import database_path
 
 
-BASE_DIR = Path(__file__).resolve().parent
-DB = BASE_DIR / "usuarios.db"
+DB = database_path("usuarios", "usuarios.db")
 
 DB.parent.mkdir(parents=True, exist_ok=True)
 
@@ -36,9 +35,25 @@ def criar_tabelas():
                 senha_hash TEXT NOT NULL,
                 salt TEXT NOT NULL,
                 perfil TEXT NOT NULL DEFAULT 'operador',
+                estabelecimento TEXT NOT NULL DEFAULT 'ambos',
                 ativo INTEGER NOT NULL DEFAULT 1
             )
             """
+        )
+
+        colunas = {
+            linha[1]
+            for linha in con.execute("PRAGMA table_info(usuarios)")
+        }
+        if "estabelecimento" not in colunas:
+            con.execute(
+                "ALTER TABLE usuarios ADD COLUMN estabelecimento TEXT NOT NULL DEFAULT 'ambos'"
+            )
+
+        # Administradores existentes mantêm acesso geral após a migração.
+        con.execute(
+            "UPDATE usuarios SET estabelecimento='geral' "
+            "WHERE perfil='admin' AND estabelecimento='ambos'"
         )
 
         con.commit()

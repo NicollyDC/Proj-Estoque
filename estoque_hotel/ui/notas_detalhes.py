@@ -1,10 +1,12 @@
 import tkinter as tk
+import math
 from tkinter import ttk, messagebox
 
-from dados.hotel.database import q, run
-from dados.estoque import calcular_quantidade_estoque
-from estoque_hotel.utils import today, fmt, num
+from dados.hotel.database import q, run, execute, commit, rollback, servico_produtos
+from dados.estoque import calcular_quantidade_estoque, numero_brasileiro
+from estoque_hotel.utils import today, fmt, num, now
 from estoque_hotel.front import tree, buttons, form, sel, safe
+from sessao import sessao
 
 
 ITEM_HELP = "Quantidade em estoque (vazio = qtd. × fator)"
@@ -14,7 +16,8 @@ PROD_F = [
     ("nome", "Nome", "entry", None),
     ("unidade", "Unidade de medida", "entry", None),
     ("minimo", "Estoque mínimo", "entry", None),
-    ("finalidade", "Finalidade", "combo", ["venda", "uso e consumo"]),
+    ("destinacao", "Destinação", "combo_ro", ["Revenda", "Uso e Consumo"]),
+    ("preco_venda", "Preço de venda unitário", "entry", None),
     ("ativo", "Ativo", "check", None),
 ]
 
@@ -303,57 +306,50 @@ def nota_win(root, nid, on_close=None):
                 "codigo": it["cod_forn"],
                 "nome": it["descricao"],
                 "unidade": it["unidade"],
-                "finalidade": "uso e consumo",
+                "destinacao": "",
                 "ativo": 1,
             },
+            conditional_fields={"preco_venda": ("destinacao", "Revenda")},
         )
 
         if not r:
             return
 
-        cur = run(
-            """
-            INSERT INTO produtos
-            (codigo,nome,unidade,minimo,finalidade,ativo)
-            VALUES (?,?,?,?,?,?)
-            """,
-            (
-                r["codigo"].strip(),
-                r["nome"].strip(),
-                r["unidade"].strip(),
-                num(r["minimo"], 0.0),
-                r["finalidade"],
-                int(r["ativo"]),
-            ),
-        )
+        destinacao = r["destinacao"]
+        if destinacao not in ("Revenda", "Uso e Consumo"):
+            messagebox.showwarning("Destinação obrigatória", "Selecione se o produto é para Revenda ou Uso e Consumo.", parent=w)
+            return
+        preco_venda = None
+        if destinacao == "Revenda":
+            try:
+                preco_venda = numero_brasileiro(r.get("preco_venda"), None)
+            except (TypeError, ValueError):
+                preco_venda = None
+            if preco_venda is None or not math.isfinite(preco_venda) or preco_venda <= 0:
+                messagebox.showwarning("Preço de venda inválido", "Informe um preço de venda maior que zero para produtos de Revenda.", parent=w)
+                return
+            if not sessao.esta_logado():
+                messagebox.showerror("Sessão expirada", "Entre novamente no sistema para registrar o responsável pelo preço.", parent=w)
+                return
 
-        fator = it["fator"] or 1.0
-
-        run(
-            """
-            UPDATE itens
-            SET produto_id=?, qtd_estoque=?
-            WHERE id=?
-            """,
-            (
-                cur.lastrowid,
-                calcular_quantidade_estoque(it["qtd"], fator),
-                iid,
-            ),
-        )
-
-        run(
-            """
-            INSERT OR REPLACE INTO vinculos
-            VALUES (?,?,?,?)
-            """,
-            (
-                it["forn"],
-                it["cod_forn"],
-                cur.lastrowid,
-                fator,
-            ),
-        )
+        try:
+            execute("BEGIN IMMEDIATE")
+            novo_pid = servico_produtos.criar_produto(
+                codigo=r["codigo"].strip(), nome=r["nome"].strip(),
+                unidade=r["unidade"].strip(), minimo=num(r["minimo"], 0.0),
+                destinacao=destinacao,
+                finalidade="venda" if destinacao == "Revenda" else "uso e consumo",
+                preco_venda=preco_venda, ativo=int(r["ativo"]),
+            )
+            fator = it["fator"] or 1.0
+            execute("UPDATE itens SET produto_id=?, qtd_estoque=? WHERE id=?",
+                    (novo_pid, calcular_quantidade_estoque(it["qtd"], fator), iid))
+            execute("INSERT OR REPLACE INTO vinculos VALUES (?,?,?,?)",
+                    (it["forn"], it["cod_forn"], novo_pid, fator))
+            commit()
+        except Exception:
+            rollback()
+            raise
 
         refresh()
 

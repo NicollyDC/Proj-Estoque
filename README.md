@@ -130,6 +130,51 @@ Possui relatórios de movimentação e estoque com filtros por:
 * Tipo de movimentação
 * Produto
 
+## 📦 Dependências Python
+
+Instale as dependências no mesmo Python usado para iniciar o sistema (Python 3.14):
+
+```powershell
+py -3.14 -m pip install -r requirements.txt
+py -3.14 main.py
+```
+
+Se o comando `py -3.14` não estiver disponível, use o executável completo do Python 3.14:
+
+```powershell
+& "$env:LOCALAPPDATA\Programs\Python\Python314\python.exe" -m pip install -r requirements.txt
+& "$env:LOCALAPPDATA\Programs\Python\Python314\python.exe" main.py
+```
+
+## Ambiente local do Supabase
+
+A configuração é opcional e ainda não conecta o login ou a sincronização do aplicativo ao Supabase. Para preparar o ambiente local:
+
+1. Instale e inicie o Docker Desktop. No Windows, também é necessário WSL 2 ou outro backend compatível.
+2. Instale a CLI em uma pasta de ferramentas do usuário, fora das dependências do projeto:
+
+   ```powershell
+   npm install --prefix "$env:LOCALAPPDATA\ProjEstoqueToolchain" --no-save --package-lock=false supabase
+   npm install --global deno
+   ```
+
+3. Copie `.env.example` para `.env`.
+4. Execute a CLI local e consulte o estado:
+
+   ```powershell
+   $env:SUPABASE_TELEMETRY_DISABLED = "1"
+   $env:SUPABASE_NO_UPDATE_NOTIFIER = "1"
+   $supabase = "$env:LOCALAPPDATA\ProjEstoqueToolchain\node_modules\.bin\supabase.cmd"
+   & $supabase start
+   & $supabase status
+   ```
+
+5. Copie somente a chave pública `anon` local para `SUPABASE_ANON_KEY` no arquivo `.env`.
+
+O cliente Python lê `.env` a partir da pasta raiz do projeto; variáveis definidas no Windows têm prioridade. Não compartilhe o conteúdo de `.env` nem coloque chaves `service_role` ou `secret` nele. A função administrativa também exige Deno para execução local. Se o Docker solicitar a ativação de um recurso do Windows, faça essa alteração em um terminal de administrador e reinicie o computador quando puder.
+
+Esta preparação usa somente a instância local. Não execute `supabase link` ou `supabase db push` para um projeto remoto durante esta etapa.
+
 ## 🧾 NF-e
 
 A importação de NF-e utiliza a chave de acesso de 44 dígitos para consultar os dados da nota.
@@ -138,23 +183,20 @@ Cada estabelecimento possui validação própria do destinatário, evitando que 
 
 Os dados dos dois estabelecimentos são mantidos separados.
 
-## 🖥️ Executável
+## Executável Windows
 
-O projeto pode ser empacotado como aplicativo Windows utilizando PyInstaller.
-
-Os arquivos gerados pelo PyInstaller, como `build/` e `dist/`, não são versionados no Git.
-
-Para gerar o executável:
+Instale as dependências de build e gere o pacote em uma pasta:
 
 ```powershell
-python -m PyInstaller --noconfirm --clean --windowed --name ControleEstoque --add-data "dados;dados" main.py
+python -m pip install -r requirements-build.txt
+python -m PyInstaller --noconfirm --clean ProjEstoque.spec
 ```
 
-O executável será gerado em:
+O executável ficará em `dist/Proj-Estoque/Proj-Estoque.exe`. Distribua a pasta completa `dist/Proj-Estoque`, não apenas o arquivo `.exe`.
 
-```text
-dist/ControleEstoque/
-```
+No executável, os bancos ficam em `%LOCALAPPDATA%\Proj-Estoque\dados`, separados dos arquivos do programa para sobreviver a atualizações. Os bancos não são embutidos no pacote. Para esta máquina, copie os bancos existentes para essa pasta antes do primeiro uso; em um novo computador, o aplicativo cria bancos locais vazios e permite cadastrar o primeiro administrador.
+
+A sincronização com Supabase ainda não está conectada ao login ou à fila local. Portanto, cada instalação do executável opera somente com seus bancos SQLite locais até a integração remota ser concluída. Não distribua cópias dos bancos atuais para vários computadores como forma de sincronização.
 
 ## 🚧 Próximos passos
 

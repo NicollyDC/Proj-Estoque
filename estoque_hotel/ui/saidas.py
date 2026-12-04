@@ -138,11 +138,11 @@ def criar_aba_saidas(notebook, root):
     st = tree(
         aba,
         [
-            ("data", "Data/Hora", 150),
+            ("data", "Data e hora", 150),
             ("resp", "Responsável", 180),
             ("tipo", "Tipo", 120),
             ("itens", "Itens", 70),
-            ("total", "Valor Total", 120),
+            ("total", "Valor total", 120),
         ],
     )
 
@@ -158,6 +158,12 @@ def criar_aba_saidas(notebook, root):
     )
 
     st.bind("<Double-1>", lambda e: editar_saida())
+
+    def atualizar_ao_selecionar(_event=None):
+        if str(notebook.select()) == str(aba):
+            sai_refresh()
+
+    notebook.bind("<<NotebookTabChanged>>", atualizar_ao_selecionar, add="+")
 
     sai_refresh()
 

@@ -9,30 +9,38 @@ import tempfile
 import webbrowser
 from pathlib import Path
 
-from dados.hotel.database import q
+from dados.hotel.database import q, con
 from estoque_hotel.utils import TIPOS
 from ui.design_system import dinheiro
 from ui.dashboard import ESTILO_RELATORIO_HTML
 from estoque_hotel.front import (tree ,BRANCO,TEXTO,BORDA)
 from ui import design_system as design
+from ui.relatorio_gerencial import (
+    criar_conteudo_rolavel,
+    criar_pagina_inicial_relatorios,
+    criar_relatorio_gerencial,
+    gerar_html_fluxo_individual,
+    filtrar_detalhes_fluxo,
+    abrir_html_para_impressao,
+)
 
 
 # ============================================================
 # PALETA VISUAL
 # ============================================================
 
-COR_FUNDO_CABECALHO = "#eef4ff"
-COR_TITULO = "#1e3a8a"
-COR_SUBTITULO = "#64748b"
+COR_FUNDO_CABECALHO = design.PALETA["surface"]
+COR_TITULO = design.PALETA["text"]
+COR_SUBTITULO = design.PALETA["muted"]
 
-COR_CARD_COMPRAS = "#e0f2fe"
-COR_CARD_SAIDAS = "#fde8e8"
-COR_CARD_DIFERENCA = "#e6f6ea"
+COR_CARD_COMPRAS = design.PALETA["primary_soft"]
+COR_CARD_SAIDAS = design.PALETA["danger_soft"]
+COR_CARD_DIFERENCA = design.PALETA["success_soft"]
 
-COR_LINHA_POSITIVO = "#eaf7ee"
-COR_LINHA_ALERTA = "#fdecec"
-COR_LINHA_VAZIA = "#f3f4f6"
-COR_LINHA_NEUTRA = "#ffffff"
+COR_LINHA_POSITIVO = design.PALETA["success_soft"]
+COR_LINHA_ALERTA = design.PALETA["warning_soft"]
+COR_LINHA_VAZIA = design.PALETA["surface2"]
+COR_LINHA_NEUTRA = design.PALETA["surface"]
 
 
 # ============================================================
@@ -51,6 +59,8 @@ root_ref = None
 resumo_compras = None
 resumo_saidas = None
 resumo_diferenca = None
+rt_compras = None
+rt_saidas = None
 
 
 # ============================================================
@@ -449,6 +459,10 @@ def atualizar_relatorio(*_):
         return
 
     rt.delete(*rt.get_children())
+    if rt_compras is not None:
+        rt_compras.delete(*rt_compras.get_children())
+    if rt_saidas is not None:
+        rt_saidas.delete(*rt_saidas.get_children())
 
     periodos = gerar_periodos()
 
@@ -495,6 +509,22 @@ def atualizar_relatorio(*_):
             tags=(tag_da_linha(compras, saidas),)
         )
 
+    total_compras_individual = 0
+    total_saidas_individual = 0
+    for periodo in periodos:
+        compras_periodo = buscar_compras(periodo["inicio"], periodo["fim"])
+        saidas_periodo = buscar_saidas(periodo["inicio"], periodo["fim"], tipo_filtro)
+        total_compras_individual += compras_periodo
+        total_saidas_individual += saidas_periodo
+        if rt_compras is not None:
+            rt_compras.insert("", "end", values=(periodo["exibicao"], dinheiro(compras_periodo)))
+        if rt_saidas is not None:
+            rt_saidas.insert("", "end", values=(periodo["exibicao"], dinheiro(saidas_periodo)))
+    if rt_compras is not None:
+        rt_compras.insert("", "end", values=("TOTAL", dinheiro(total_compras_individual)))
+    if rt_saidas is not None:
+        rt_saidas.insert("", "end", values=("TOTAL", dinheiro(total_saidas_individual)))
+
     aviso.config(
         text=(
             f"ℹ️ {len(periodos)} período(s) analisado(s). "
@@ -528,7 +558,7 @@ def criar_card_resumo(pai, titulo, cor):
         padx=16,
         pady=10,
         highlightthickness=1,
-        highlightbackground="#d1d5db"
+        highlightbackground=cores["border"]
     )
 
     tk.Label(
@@ -933,6 +963,24 @@ def imprimir_relatorio(periodos, tipo_filtro, detalhes):
         )
 
 
+def imprimir_fluxo_individual(periodos, tipo_filtro, detalhes, escopo):
+    compras = escopo == "compras"
+    titulo = "Relatório de Fluxo de Compras" if compras else "Relatório de Fluxo de Saídas"
+    totais = [
+        buscar_compras(periodo["inicio"], periodo["fim"])
+        if compras else buscar_saidas(periodo["inicio"], periodo["fim"], tipo_filtro)
+        for periodo in periodos
+    ]
+    linhas = filtrar_detalhes_fluxo(detalhes, "compras" if compras else "saidas")
+    intervalo = f"{formatar_data_br(data_de.get())} até {formatar_data_br(data_ate.get())}" if per.get() == "Dia" else ("Últimos 24 meses" if per.get() == "Mês" else "Últimos 10 anos")
+    filtro = intervalo + (f"; tipo de saída: {tipo.get()}" if not compras else "")
+    documento = gerar_html_fluxo_individual(
+        titulo, "Hotel Lorde Camburi", filtro, periodos, totais, linhas,
+        dinheiro, numero_br,
+    )
+    abrir_html_para_impressao(documento, root_ref)
+
+
 # ============================================================
 # JANELA DE VISUALIZAÇÃO
 # ============================================================
@@ -956,6 +1004,7 @@ def abrir_visualizacao():
     win.geometry("1050x700")
     win.minsize(800, 500)
     win.transient(root_ref)
+    win.grab_set()
 
     topo = ttk.Frame(win)
     topo.pack(fill="x", padx=12, pady=10)
@@ -984,8 +1033,8 @@ def abrir_visualizacao():
         font=("Consolas", 10),
         yscrollcommand=barra_y.set,
         xscrollcommand=barra_x.set,
-        bg="#ffffff",
-        fg="#1f2937",
+        bg=design.PALETA["surface"],
+        fg=design.PALETA["text"],
         relief="solid",
         borderwidth=1
     )
@@ -1024,6 +1073,18 @@ def abrir_visualizacao():
 
     ttk.Button(
         rodape,
+        text="Imprimir Fluxo de Saídas",
+        command=lambda: imprimir_fluxo_individual(periodos, tipo_filtro, detalhes, "saidas"),
+    ).pack(side="right", padx=6)
+
+    ttk.Button(
+        rodape,
+        text="Imprimir Fluxo de Compras",
+        command=lambda: imprimir_fluxo_individual(periodos, tipo_filtro, detalhes, "compras"),
+    ).pack(side="right", padx=6)
+
+    ttk.Button(
+        rodape,
         text="Fechar",
         command=win.destroy
     ).pack(side="right", padx=6)
@@ -1045,11 +1106,24 @@ def criar_aba_relatorios(notebook, root):
     global resumo_compras
     global resumo_saidas
     global resumo_diferenca
+    global rt_compras
+    global rt_saidas
 
     root_ref = root
 
-    aba = ttk.Frame(notebook)
-    notebook.add(aba, text="▥  Relatórios")
+    pagina_inicio = ttk.Frame(notebook)
+    pagina_gerencial = ttk.Frame(notebook)
+    pagina_movimentacoes = ttk.Frame(notebook)
+    notebook.add(pagina_inicio, text="Relatórios")
+    notebook.add(pagina_gerencial, text="Relatório Gerencial")
+    notebook.add(pagina_movimentacoes, text="Compras e Saídas")
+    criar_pagina_inicial_relatorios(
+        notebook, pagina_gerencial, pagina_movimentacoes, pagina_inicio
+    )
+    criar_relatorio_gerencial(pagina_gerencial, con, "Hotel Lorde Camburi")
+    aba = criar_conteudo_rolavel(
+        pagina_movimentacoes, design.PALETA["bg"]
+    )
 
     # --------------------------------------------------------
     # CABEÇALHO
@@ -1395,7 +1469,7 @@ def criar_aba_relatorios(notebook, root):
     rt.tag_configure(
         "vazia",
         background=COR_LINHA_VAZIA,
-        foreground="#6b7280"
+        foreground=design.PALETA["muted"]
     )
     rt.tag_configure(
         "neutra",
@@ -1439,6 +1513,26 @@ def criar_aba_relatorios(notebook, root):
             pady=6
         )
 
+    def imprimir_fluxo_da_tela(escopo):
+        periodos_atual = gerar_periodos()
+        if not periodos_atual:
+            messagebox.showwarning("Relatório", "Informe um período válido antes de imprimir.", parent=root_ref)
+            return
+        _texto, detalhes_atual = montar_texto_relatorio()
+        imprimir_fluxo_individual(periodos_atual, tipo_valido(), detalhes_atual, escopo)
+
+    compras_box = ttk.LabelFrame(aba, text="Relatório de Fluxo de Compras")
+    compras_box.pack(fill="x", padx=10, pady=6)
+    rt_compras = tree(compras_box, [("periodo", "Período", 180), ("valor", "Compras (R$)", 220)])
+    rt_compras.configure(height=5)
+    ttk.Button(compras_box, text="Imprimir Fluxo de Compras", command=lambda: imprimir_fluxo_da_tela("compras"), style="Padrao.TButton").pack(anchor="e", padx=10, pady=(0, 8))
+
+    saidas_box = ttk.LabelFrame(aba, text="Relatório de Fluxo de Saídas")
+    saidas_box.pack(fill="x", padx=10, pady=6)
+    rt_saidas = tree(saidas_box, [("periodo", "Período", 180), ("valor", "Saídas (R$)", 220)])
+    rt_saidas.configure(height=5)
+    ttk.Button(saidas_box, text="Imprimir Fluxo de Saídas", command=lambda: imprimir_fluxo_da_tela("saidas"), style="Padrao.TButton").pack(anchor="e", padx=10, pady=(0, 8))
+
     # --------------------------------------------------------
     # EVENTOS
     # --------------------------------------------------------
@@ -1463,7 +1557,17 @@ def criar_aba_relatorios(notebook, root):
         atualizar_relatorio
     )
 
+    def atualizar_ao_selecionar(_event=None):
+        if str(notebook.select()) == str(pagina_movimentacoes):
+            atualizar_relatorio()
+
+    notebook.bind("<<NotebookTabChanged>>", atualizar_ao_selecionar, add="+")
+
     # ESTADO INICIAL
     atualizar_campos_data()
 
-    return aba
+    return {
+        "inicio": pagina_inicio,
+        "gerencial": pagina_gerencial,
+        "movimentacoes": pagina_movimentacoes,
+    }

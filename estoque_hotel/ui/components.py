@@ -18,19 +18,19 @@ AZUL = design.PALETA["primary"]
 AZUL_HOVER = design.PALETA["primary_hover"]
 AZUL_CLARO = design.PALETA["primary_soft"]
 VERDE = design.PALETA["success"]
-VERDE_HOVER = "#15803D"
-VERDE_CLARO = "#EAF7EF"
+VERDE_HOVER = "#166534"
+VERDE_CLARO = design.PALETA["success_soft"]
 VERMELHO = design.PALETA["danger"]
 VERMELHO_HOVER = design.PALETA["danger_hover"]
-VERMELHO_CLARO = "#FFF0F0"
+VERMELHO_CLARO = design.PALETA["danger_soft"]
 AMARELO = design.PALETA["warning"]
-AMARELO_HOVER = "#B45309"
-AMARELO_CLARO = "#FFF8E5"
+AMARELO_HOVER = "#92400E"
+AMARELO_CLARO = design.PALETA["warning_soft"]
 LILAS = design.PALETA["info"]
-LILAS_HOVER = "#6D28D9"
-LILAS_CLARO = "#F1EEFF"
-CINZA = "#94A3B8"
-CINZA_HOVER = "#64748B"
+LILAS_HOVER = "#5B21B6"
+LILAS_CLARO = design.PALETA["info_soft"]
+CINZA = design.PALETA["muted"]
+CINZA_HOVER = "#475569"
 BORDA = design.PALETA["border"]
 LINHA = design.PALETA["surface2"]
 
@@ -352,7 +352,7 @@ def configurar_estilo():
 
     style.configure(
         "App.Vertical.TScrollbar",
-        background="#DDE5EF",
+        background=design.PALETA["border"],
         troughcolor=FUNDO,
         borderwidth=0,
         arrowsize=12

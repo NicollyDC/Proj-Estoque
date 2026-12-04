@@ -9,36 +9,37 @@ from dados.estoque import status_estoque
 from ui import design_system as design
 
 ESTILO_RELATORIO_HTML = r"""
-@page { size: A4 landscape; margin: 12mm; }
+@page { size: A4 landscape; margin: 14mm; @bottom-right { content: "Página " counter(page) " de " counter(pages); font: 10pt Arial, sans-serif; color: #334155; } }
 * { box-sizing: border-box; }
-body { margin: 0; padding: 0; font-family: Arial, Helvetica, sans-serif; color: #1f2937; font-size: 11px; background: white; }
+body { margin: 0; padding: 0; font-family: Arial, Helvetica, sans-serif; color: #172033; font-size: 12pt; line-height: 1.4; background: white; }
 .cabecalho { border-bottom: 2px solid #1f4e79; padding-bottom: 12px; margin-bottom: 16px; }
-.titulo { font-size: 22px; font-weight: bold; color: #17365d; margin-bottom: 4px; }
-.subtitulo { font-size: 13px; color: #6b7280; }
+.titulo { font-size: 22pt; font-weight: bold; color: #17365d; margin-bottom: 4px; }
+.subtitulo { font-size: 13pt; color: #475569; }
 .informacoes, .resumo { display: table; width: 100%; margin-bottom: 18px; }
-.info-card { display: table-cell; width: 25%; padding: 8px 12px; border: 1px solid #d1d5db; background: #f8fafc; }
-.info-label { display: block; font-size: 9px; color: #6b7280; text-transform: uppercase; margin-bottom: 4px; }
-.info-valor { font-size: 12px; font-weight: bold; }
-.resumo-card { display: table-cell; width: 33.33%; padding: 10px 14px; border: 1px solid #d1d5db; }
+.info-card { display: table-cell; width: 25%; padding: 10pt 12pt; border: 1px solid #94a3b8; background: #f1f5f9; }
+.info-label { display: block; font-size: 11pt; color: #334155; font-weight: bold; margin-bottom: 4pt; }
+.info-valor { font-size: 12pt; font-weight: bold; }
+.resumo-card { display: table-cell; width: 33.33%; padding: 12pt 14pt; border: 1px solid #94a3b8; }
 .resumo-card + .resumo-card { border-left: none; }
-.resumo-titulo { font-size: 9px; color: #6b7280; text-transform: uppercase; }
-.resumo-valor { margin-top: 5px; font-size: 16px; font-weight: bold; }
-.secao { font-size: 14px; font-weight: bold; color: #17365d; margin: 18px 0 8px; }
+.resumo-titulo { font-size: 12pt; color: #334155; font-weight: bold; }
+.resumo-valor { margin-top: 5pt; font-size: 20pt; font-weight: bold; }
+.secao { font-size: 15pt; font-weight: bold; color: #17365d; margin: 18pt 0 8pt; break-after: avoid; }
 table { width: 100%; border-collapse: collapse; page-break-inside: auto; }
 thead { display: table-header-group; }
 tr { page-break-inside: avoid; page-break-after: auto; }
-th { background: #17365d; color: white; padding: 8px; text-align: left; font-size: 10px; }
-td { border-bottom: 1px solid #d9dee5; padding: 7px 8px; vertical-align: middle; }
+th { background: #17365d; color: white; padding: 9pt; text-align: left; font-size: 12pt; }
+td { border-bottom: 1px solid #94a3b8; padding: 8pt 9pt; vertical-align: middle; font-size: 12pt; }
 td.numero { text-align: right; white-space: nowrap; }
-tr:nth-child(even) { background: #f8fafc; }
-tr.sem-movimentacao { color: #6b7280; }
-tr.alerta { background: #fff4f4; }
-tr.positivo { background: #f5faf6; }
-.total { background: #e8eef5 !important; font-weight: bold; border-top: 2px solid #17365d; }
-.total td { padding: 9px 8px; }
-.rodape { margin-top: 20px; padding-top: 8px; border-top: 1px solid #d1d5db; font-size: 9px; color: #6b7280; }
+tr:nth-child(even) { background: #f1f5f9; }
+tr.sem-movimentacao { color: #334155; }
+tr.alerta { background: #fee2e2; color: #7f1d1d; }
+tr.positivo { background: #dcfce7; color: #14532d; }
+.total { background: #dbeafe !important; font-weight: bold; border-top: 2px solid #17365d; }
+.total td { padding: 10pt; }
+.rodape { margin-top: 20pt; padding-top: 9pt; border-top: 1px solid #94a3b8; font-size: 11pt; color: #334155; }
 .detalhes { page-break-before: always; }
-@media screen { body { max-width: 1100px; margin: 30px auto; padding: 30px; box-shadow: 0 0 15px rgba(0,0,0,.12); } }
+@media print { tr { break-inside: avoid; } thead { display: table-header-group; } }
+@media screen { body { max-width: 1200px; margin: 24px auto; padding: 24px; box-shadow: 0 0 15px rgba(0,0,0,.12); } }
 """
 
 
@@ -70,23 +71,23 @@ def abrir_conferencia_relatorio(parent, documento, texto, estabelecimento, titul
     """Tela de conferência anterior à impressão, no padrão do relatório de comparação."""
     win = tk.Toplevel(parent)
     win.title(f"Visualização do relatório - {estabelecimento}")
-    win.geometry("1050x700")
-    win.minsize(800, 500)
+    design.configurar_janela(win, 1220, 800, 900, 540)
     win.transient(parent)
 
     topo = ttk.Frame(win)
     topo.pack(fill="x", padx=12, pady=10)
-    ttk.Label(topo, text=f"📄 Relatório do {estabelecimento}", font=("Segoe UI", 13, "bold")).pack(side="left")
-    ttk.Label(topo, text=f"• {titulo}", font=("Segoe UI", 10)).pack(side="left", padx=10)
+    ttk.Label(topo, text=f"📄 Relatório do {estabelecimento}", font=("Arial", 15, "bold")).pack(side="left")
+    ttk.Label(topo, text=f"• {titulo}", font=("Arial", 12)).pack(side="left", padx=10)
 
     area = ttk.Frame(win)
     area.pack(fill="both", expand=True, padx=12, pady=(0, 8))
     barra_y = ttk.Scrollbar(area, orient="vertical")
     barra_x = ttk.Scrollbar(area, orient="horizontal")
     visualizacao = tk.Text(
-        area, wrap="none", font=("Consolas", 10),
+        area, wrap="none", font=("Arial", 12),
         yscrollcommand=barra_y.set, xscrollcommand=barra_x.set,
-        bg="#ffffff", fg="#1f2937", relief="solid", borderwidth=1,
+        bg=design.PALETA["surface"], fg=design.PALETA["text"],
+        relief="flat", borderwidth=0, padx=12, pady=12,
     )
     barra_y.config(command=visualizacao.yview)
     barra_x.config(command=visualizacao.xview)
@@ -100,7 +101,7 @@ def abrir_conferencia_relatorio(parent, documento, texto, estabelecimento, titul
 
     rodape = ttk.Frame(win)
     rodape.pack(fill="x", padx=12, pady=10)
-    ttk.Label(rodape, text="A impressão será aberta no navegador.").pack(side="left")
+    ttk.Label(rodape, text="A impressão será aberta no navegador.", font=("Arial", 12)).pack(side="left")
     ttk.Button(
         rodape, text="🖨️ Imprimir", style="Sucesso.TButton",
         command=lambda: abrir_html_para_impressao(parent, documento, titulo),
@@ -153,7 +154,7 @@ def gerar_html_estoque(rows, estabelecimento, cnpj, dinheiro, numero):
 <title>Relatório de Estoque - {html.escape(estabelecimento)}</title><style>{ESTILO_RELATORIO_HTML}</style></head><body>
 <div class="cabecalho"><div class="titulo">RELATÓRIO DE ESTOQUE</div><div class="subtitulo">Controle de Estoque - {html.escape(estabelecimento)}</div></div>
 <div class="informacoes">{info_html}</div><div class="resumo">{resumo_cards}</div>
-<div class="secao">Posição por produto</div><table><thead><tr><th>Código</th><th>Produto</th><th>Unidade</th><th>Estoque atual</th><th>Estoque mínimo</th><th>Valor unitário</th><th>Valor total</th><th>Status</th></tr></thead>
+<div class="secao">Posição por produto</div><table><thead><tr><th>Código</th><th>Produto</th><th>Unidade</th><th>Quantidade em estoque</th><th>Estoque mínimo</th><th>Valor unitário</th><th>Valor total</th><th>Situação</th></tr></thead>
 <tbody>{''.join(linhas) if linhas else '<tr class="sem-movimentacao"><td colspan="8">Nenhum produto cadastrado.</td></tr>'}</tbody></table>
 <div class="rodape">Relatório gerado pelo Controle de Estoque - {html.escape(estabelecimento)}.</div></body></html>"""
 
@@ -171,7 +172,7 @@ def texto_previa_estoque(rows, estabelecimento, cnpj, dinheiro, numero):
         "",
         f"Produtos: {len(rows)}    Estoque baixo: {baixos}    Sem estoque: {zerados}    Valor total: {dinheiro(valor_total)}",
         "",
-        f"{'Código':<14}{'Produto':<30}{'Unidade':<10}{'Estoque atual':>15}{'Estoque mínimo':>16}{'Valor unitário':>18}{'Valor total':>16}  Status",
+        f"{'Código':<14}{'Produto':<30}{'Unidade':<10}{'Quantidade em estoque':>23}{'Estoque mínimo':>16}{'Valor unitário':>18}{'Valor total':>16}  Situação",
         "-" * 140,
     ]
     for row, status in zip(rows, estados):
@@ -188,9 +189,10 @@ def texto_previa_estoque(rows, estabelecimento, cnpj, dinheiro, numero):
 
 def criar_aba_dashboard(notebook, consultar, estoque_sql, dinheiro, numero):
     """Dashboard com indicadores e produtos reais do banco ativo."""
+    cores = design.PALETA
     aba = ttk.Frame(notebook, padding=18)
-    notebook.add(aba, text="⌂  Visão Geral")
-    ttk.Label(aba, text="Visão Geral", style="AppTitle.TLabel").pack(anchor="w")
+    notebook.add(aba, text="⌂  Visão geral")
+    ttk.Label(aba, text="Visão geral", style="AppTitle.TLabel").pack(anchor="w")
     ttk.Label(aba, text="Confira rapidamente a situação do seu estoque e as movimentações recentes.", style="AppSubtitle.TLabel").pack(anchor="w", pady=(2, 14))
 
     produtos = consultar(estoque_sql + " ORDER BY p.nome")
@@ -205,27 +207,27 @@ def criar_aba_dashboard(notebook, consultar, estoque_sql, dinheiro, numero):
     cards.pack(fill="x", pady=(0, 14))
     for col in range(4):
         cards.columnconfigure(col, weight=1, uniform="metric")
-    indicadores = (("📦 Total de Produtos", str(total)), ("⚠ Estoque Baixo", str(baixos)), ("💰 Valor do Estoque", dinheiro(valor)), ("📄 Notas Recebidas", str(notas)))
+    indicadores = (("📦 Total de produtos", str(total)), ("⚠ Estoque baixo", str(baixos)), ("💰 Valor do estoque", dinheiro(valor)), ("📄 Notas recebidas", str(notas)))
     for col, (titulo, valor_card) in enumerate(indicadores):
-        card = tk.Frame(cards, bg="#FFFFFF", highlightbackground="#E2E8F0", highlightthickness=1, padx=15, pady=13)
+        card = tk.Frame(cards, bg=cores["surface"], highlightbackground=cores["border"], highlightthickness=1, padx=16, pady=15)
         card.grid(row=0, column=col, sticky="nsew", padx=(0 if col == 0 else 7, 0 if col == 3 else 7))
-        tk.Label(card, text=titulo, bg="#FFFFFF", fg="#64748B", font=("Segoe UI", 9)).pack(anchor="w")
-        tk.Label(card, text=valor_card, bg="#FFFFFF", fg="#1E293B", font=("Segoe UI", 17, "bold")).pack(anchor="w", pady=(7, 0))
+        tk.Label(card, text=titulo, bg=cores["surface"], fg=cores["muted"], font=(design.FONT, 9, "bold")).pack(anchor="w")
+        tk.Label(card, text=valor_card, bg=cores["surface"], fg=cores["text"], font=(design.FONT, 17, "bold")).pack(anchor="w", pady=(8, 0))
 
     body = ttk.Frame(aba)
     body.pack(fill="both", expand=True)
-    left = tk.Frame(body, bg="#FFFFFF", highlightbackground="#E2E8F0", highlightthickness=1)
+    left = tk.Frame(body, bg=cores["surface"], highlightbackground=cores["border"], highlightthickness=1)
     left.pack(side="left", fill="both", expand=True, padx=(0, 8))
-    right = tk.Frame(body, bg="#FFFFFF", highlightbackground="#E2E8F0", highlightthickness=1, width=250)
+    right = tk.Frame(body, bg=cores["surface"], highlightbackground=cores["border"], highlightthickness=1, width=270)
     right.pack(side="right", fill="y", padx=(8, 0))
     right.pack_propagate(False)
 
-    tk.Label(left, text="Status do estoque", bg="#FFFFFF", fg="#1E293B", font=("Segoe UI", 12, "bold")).pack(anchor="w", padx=14, pady=(12, 6))
-    table_frame = tk.Frame(left, bg="#FFFFFF")
+    tk.Label(left, text="Situação do estoque", bg=cores["surface"], fg=cores["text"], font=(design.FONT, 12, "bold")).pack(anchor="w", padx=16, pady=(15, 8))
+    table_frame = tk.Frame(left, bg=cores["surface"])
     table_frame.pack(fill="both", expand=True, padx=10, pady=(0, 10))
     cols = ("produto", "codigo", "unidade", "estoque", "minimo", "unitario", "status")
     table = ttk.Treeview(table_frame, columns=cols, show="headings", style="App.Treeview")
-    colunas = (("produto", "Produto", 180), ("codigo", "Código", 90), ("unidade", "Unidade", 75), ("estoque", "Estoque", 85), ("minimo", "Mínimo", 75), ("unitario", "Valor Unitário", 105), ("status", "Status", 125))
+    colunas = (("produto", "Produto", 180), ("codigo", "Código", 90), ("unidade", "Unidade", 75), ("estoque", "Quantidade em estoque", 145), ("minimo", "Estoque mínimo", 105), ("unitario", "Valor unitário", 115), ("status", "Situação", 125))
     for key, title, _width in colunas:
         table.heading(key, text=title)
     scrollbar = ttk.Scrollbar(table_frame, orient="vertical", command=table.yview)
@@ -235,34 +237,34 @@ def criar_aba_dashboard(notebook, consultar, estoque_sql, dinheiro, numero):
         table, table_frame, [(key, width) for key, _title, width in colunas],
         scrollbar, xscrollbar,
     )
-    table.tag_configure("normal", foreground="#15803D")
-    table.tag_configure("baixo", foreground="#A16207")
-    table.tag_configure("zerado", foreground="#B91C1C")
+    table.tag_configure("normal", foreground=cores["success"])
+    table.tag_configure("baixo", foreground=cores["warning"])
+    table.tag_configure("zerado", foreground=cores["danger"])
     for p in produtos:
         qtd = float(p["estoque"] or 0)
         minimo = float(p["minimo"] or 0)
         status, tag = status_estoque(qtd, p["minimo"])
         table.insert("", "end", values=(p["nome"], p["codigo"], p["unidade"] or "", numero(qtd), numero(minimo), dinheiro(p["valor_unitario"]), status), tags=(tag,))
     if not produtos:
-        ttk.Label(left, text="Não há produtos cadastrados neste estabelecimento.", style="AppSubtitle.TLabel").pack(anchor="w", padx=14, pady=10)
+        ttk.Label(left, text="Ainda não há produtos cadastrados neste estabelecimento.", style="AppSubtitle.TLabel").pack(anchor="w", padx=16, pady=10)
 
-    tk.Label(right, text="Situação do estoque", bg="#FFFFFF", fg="#1E293B", font=("Segoe UI", 12, "bold")).pack(anchor="w", padx=14, pady=(12, 10))
-    for texto, quantidade, cor in (("🟢 Estoque normal", total - baixos - zerados, "#15803D"), ("🟡 Estoque baixo", baixos, "#A16207"), ("🔴 Sem estoque", zerados, "#B91C1C")):
-        linha = tk.Frame(right, bg="#FFFFFF")
+    tk.Label(right, text="Resumo", bg=cores["surface"], fg=cores["text"], font=(design.FONT, 12, "bold")).pack(anchor="w", padx=16, pady=(15, 10))
+    for texto, quantidade, cor in (("Estoque normal", total - baixos - zerados, cores["success"]), ("Estoque baixo", baixos, cores["warning"]), ("Sem estoque", zerados, cores["danger"])):
+        linha = tk.Frame(right, bg=cores["surface"])
         linha.pack(fill="x", padx=14, pady=7)
-        tk.Label(linha, text=texto, bg="#FFFFFF", fg=cor, font=("Segoe UI", 9)).pack(side="left")
-        tk.Label(linha, text=str(quantidade), bg="#FFFFFF", fg="#1E293B", font=("Segoe UI", 10, "bold")).pack(side="right")
+        tk.Label(linha, text=texto, bg=cores["surface"], fg=cor, font=(design.FONT, 9)).pack(side="left")
+        tk.Label(linha, text=str(quantidade), bg=cores["surface"], fg=cores["text"], font=(design.FONT, 10, "bold")).pack(side="right")
 
-    tk.Label(right, text="Atividades recentes", bg="#FFFFFF", fg="#1E293B", font=("Segoe UI", 12, "bold")).pack(anchor="w", padx=14, pady=(20, 8))
+    tk.Label(right, text="Atividades recentes", bg=cores["surface"], fg=cores["text"], font=(design.FONT, 11, "bold")).pack(anchor="w", padx=16, pady=(20, 8))
     eventos = consultar("SELECT 'Nota recebida' AS atividade, numero AS detalhe, data AS data FROM notas ORDER BY id DESC LIMIT 4")
     saidas = consultar("SELECT 'Saída registrada' AS atividade, COALESCE(tipo, '') AS detalhe, data_hora AS data FROM saidas ORDER BY id DESC LIMIT 4")
     atividades = sorted(list(eventos) + list(saidas), key=lambda item: str(item["data"] or ""), reverse=True)[:5]
     if atividades:
         for item in atividades:
             texto = f"{item['atividade']} · {item['detalhe'] or ''}\n{item['data'] or ''}"
-            tk.Label(right, text=texto, bg="#FFFFFF", fg="#475569", justify="left", anchor="w", font=("Segoe UI", 8), wraplength=215).pack(fill="x", padx=14, pady=5)
+            tk.Label(right, text=texto, bg=cores["surface"], fg=cores["muted"], justify="left", anchor="w", font=(design.FONT, 8), wraplength=230).pack(fill="x", padx=14, pady=5)
     else:
-        tk.Label(right, text="Não há atividades recentes.", bg="#FFFFFF", fg="#64748B", font=("Segoe UI", 9), wraplength=210, justify="left").pack(anchor="w", padx=14)
+        tk.Label(right, text="Não há atividades recentes.", bg=cores["surface"], fg=cores["muted"], font=(design.FONT, 9), wraplength=230, justify="left").pack(anchor="w", padx=14)
     return aba
 
 
@@ -270,9 +272,8 @@ def abrir_relatorio_saidas(parent, consultar, dinheiro, numero, estabelecimento=
     """Relatório filtrável das saídas gravadas no banco atualmente aberto."""
     win = tk.Toplevel(parent)
     win.title("Relatório de Saídas")
-    win.geometry("1120x640")
-    win.minsize(820, 460)
-    win.configure(bg="#F5F7FB")
+    design.configurar_janela(win, 1240, 760, 880, 520)
+    win.configure(bg=design.PALETA["bg"])
     header = ttk.Frame(win)
     header.pack(fill="x", padx=20, pady=(18, 12))
     header_text = ttk.Frame(header)
@@ -280,23 +281,23 @@ def abrir_relatorio_saidas(parent, consultar, dinheiro, numero, estabelecimento=
     ttk.Label(header_text, text="Controle de Saídas", style="AppTitle.TLabel").pack(anchor="w")
     ttk.Label(header_text, text="Filtre as movimentações e confira os resultados antes de imprimir.", style="AppSubtitle.TLabel").pack(anchor="w", pady=(2, 0))
 
-    filters = tk.Frame(win, bg="#FFFFFF", highlightbackground="#E2E8F0", highlightthickness=1, padx=10, pady=10)
+    filters = tk.Frame(win, bg=design.PALETA["surface"], highlightbackground=design.PALETA["border"], highlightthickness=1, padx=12, pady=12)
     filters.pack(fill="x", padx=20, pady=(0, 10))
     fields = {}
     for col, (key, label) in enumerate((("de", "Data inicial (AAAA-MM-DD)"), ("ate", "Data final (AAAA-MM-DD)"), ("produto", "Produto"), ("tipo", "Tipo de saída"), ("responsavel", "Responsável"))):
-        cell = tk.Frame(filters, bg="#FFFFFF")
+        cell = tk.Frame(filters, bg=design.PALETA["surface"])
         cell.grid(row=0, column=col, sticky="ew", padx=4)
         filters.columnconfigure(col, weight=1)
-        tk.Label(cell, text=label, bg="#FFFFFF", fg="#475569", font=("Segoe UI", 8)).pack(anchor="w")
+        tk.Label(cell, text=label, bg=design.PALETA["surface"], fg=design.PALETA["muted"], font=(design.FONT, 8, "bold")).pack(anchor="w")
         entry = ttk.Entry(cell, style="App.TEntry")
         entry.pack(fill="x", pady=(4, 0))
         fields[key] = entry
     fields["tipo"].insert(0, "todos")
     rows_cache = []
 
-    summary = tk.Label(win, text="", bg="#FFFFFF", fg="#1E293B", font=("Segoe UI", 10, "bold"), padx=12, pady=11, anchor="w")
+    summary = tk.Label(win, text="", bg=design.PALETA["surface"], fg=design.PALETA["text"], font=(design.FONT, 10, "bold"), padx=14, pady=12, anchor="w")
     summary.pack(fill="x", padx=20, pady=(0, 10))
-    frame = tk.Frame(win, bg="#FFFFFF", highlightbackground="#E2E8F0", highlightthickness=1)
+    frame = tk.Frame(win, bg=design.PALETA["surface"], highlightbackground=design.PALETA["border"], highlightthickness=1)
     frame.pack(fill="both", expand=True, padx=20, pady=(0, 18))
     cols = ("data", "hora", "produto", "codigo", "qtd", "un", "tipo", "resp", "unit", "total")
     table = ttk.Treeview(frame, columns=cols, show="headings", style="App.Treeview")
@@ -459,4 +460,5 @@ def abrir_relatorio_saidas(parent, consultar, dinheiro, numero, estabelecimento=
     ).pack(side="right", padx=(12, 0))
     for entry in fields.values():
         entry.bind("<Return>", atualizar)
+        entry.bind("<KeyRelease>", atualizar, add="+")
     atualizar()

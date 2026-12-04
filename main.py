@@ -5,6 +5,9 @@ from login import iniciar_login
 from sessao import sessao
 from ui.usuarios import JanelaUsuarios
 from ui import design_system as design
+from dados.hotel.database import DB as HOTEL_DB, sync_tracker as HOTEL_SYNC_TRACKER
+from dados.restaurante.database import DB as RESTAURANTE_DB, sync_tracker as RESTAURANTE_SYNC_TRACKER
+from dados.sync import get_sync_coordinator, shutdown_coordinators
 
 
 # ============================================================
@@ -34,25 +37,26 @@ def desenhar_retangulo_arredondado(
     raio,
     preenchimento
 ):
-    canvas.create_rectangle(
+    itens = []
+    itens.append(canvas.create_rectangle(
         x1 + raio,
         y1,
         x2 - raio,
         y2,
         fill=preenchimento,
         outline=""
-    )
+    ))
 
-    canvas.create_rectangle(
+    itens.append(canvas.create_rectangle(
         x1,
         y1 + raio,
         x2,
         y2 - raio,
         fill=preenchimento,
         outline=""
-    )
+    ))
 
-    canvas.create_arc(
+    itens.append(canvas.create_arc(
         x1,
         y1,
         x1 + raio * 2,
@@ -61,9 +65,9 @@ def desenhar_retangulo_arredondado(
         extent=90,
         fill=preenchimento,
         outline=""
-    )
+    ))
 
-    canvas.create_arc(
+    itens.append(canvas.create_arc(
         x2 - raio * 2,
         y1,
         x2,
@@ -72,9 +76,9 @@ def desenhar_retangulo_arredondado(
         extent=90,
         fill=preenchimento,
         outline=""
-    )
+    ))
 
-    canvas.create_arc(
+    itens.append(canvas.create_arc(
         x1,
         y2 - raio * 2,
         x1 + raio * 2,
@@ -83,9 +87,9 @@ def desenhar_retangulo_arredondado(
         extent=90,
         fill=preenchimento,
         outline=""
-    )
+    ))
 
-    canvas.create_arc(
+    itens.append(canvas.create_arc(
         x2 - raio * 2,
         y2 - raio * 2,
         x2,
@@ -94,7 +98,9 @@ def desenhar_retangulo_arredondado(
         extent=90,
         fill=preenchimento,
         outline=""
-    )
+    ))
+
+    return itens
 
 
 def criar_botao_arredondado(
@@ -119,21 +125,28 @@ def criar_botao_arredondado(
         bd=0
     )
 
-    def desenhar(cor_atual):
+    cor_exibida = [cor]
+
+    def desenhar(cor_atual=None):
+        if cor_atual is not None:
+            cor_exibida[0] = cor_atual
+        largura_atual = canvas.winfo_width()
+        if largura_atual <= 1:
+            largura_atual = largura
         canvas.delete("all")
 
         desenhar_retangulo_arredondado(
             canvas,
             0,
             0,
-            largura,
+            largura_atual,
             altura,
             raio,
-            cor_atual
+            cor_exibida[0]
         )
 
         canvas.create_text(
-            largura / 2,
+            largura_atual / 2,
             altura / 2,
             text=texto,
             fill=cor_texto,
@@ -143,6 +156,7 @@ def criar_botao_arredondado(
 
     desenhar(cor)
 
+    canvas.bind("<Configure>", lambda _event: desenhar())
     canvas.bind(
         "<Enter>",
         lambda event: desenhar(
@@ -182,7 +196,7 @@ def criar_card_arredondado(
         bd=0
     )
 
-    desenhar_retangulo_arredondado(
+    itens_fundo = desenhar_retangulo_arredondado(
         canvas,
         1,
         1,
@@ -191,19 +205,39 @@ def criar_card_arredondado(
         raio,
         BRANCO
     )
+    for item in itens_fundo:
+        canvas.addtag_withtag("card-background", item)
 
     conteudo = tk.Frame(
         canvas,
         bg=BRANCO
     )
 
-    canvas.create_window(
+    janela_conteudo = canvas.create_window(
         largura / 2,
         altura / 2,
         window=conteudo,
         width=largura - 4,
         height=altura - 4
     )
+
+    def redimensionar(event):
+        canvas.delete("card-background")
+        itens = desenhar_retangulo_arredondado(
+            canvas, 1, 1, max(2, event.width - 1),
+            max(2, event.height - 1), raio, BRANCO,
+        )
+        for item in itens:
+            canvas.addtag_withtag("card-background", item)
+        canvas.tag_lower("card-background")
+        canvas.coords(janela_conteudo, event.width / 2, event.height / 2)
+        canvas.itemconfigure(
+            janela_conteudo,
+            width=max(1, event.width - 4),
+            height=max(1, event.height - 4),
+        )
+
+    canvas.bind("<Configure>", redimensionar, add="+")
 
     return canvas, conteudo
 
@@ -213,6 +247,8 @@ def criar_card_arredondado(
 # ============================================================
 
 def abrir_hotel():
+    if not sessao.selecionar_estabelecimento("hotel"):
+        return
     from estoque_hotel.main import criar_janela_hotel
 
     root.withdraw()
@@ -224,6 +260,8 @@ def abrir_hotel():
 
 
 def abrir_restaurante():
+    if not sessao.selecionar_estabelecimento("restaurante"):
+        return
     from estoque_restaurante.main import criar_janela_restaurante
 
     root.withdraw()
@@ -255,6 +293,7 @@ def logout():
 
 
 def voltar_painel():
+    sessao.estabelecimento_atual = None
     root.deiconify()
 
 
@@ -266,8 +305,23 @@ def criar_painel(usuario):
     )
 
     perfil_usuario.config(
-        text=sessao.perfil.capitalize()
+        text=sessao.rotulo_perfil()
     )
+
+    acesso_hotel = sessao.tem_acesso_estabelecimento("hotel")
+    acesso_restaurante = sessao.tem_acesso_estabelecimento("restaurante")
+    if acesso_hotel and acesso_restaurante:
+        card_hotel.grid(row=0, column=0, columnspan=1)
+        card_restaurante.grid(row=0, column=1, columnspan=1)
+    elif acesso_hotel:
+        card_hotel.grid(row=0, column=0, columnspan=2, padx=0)
+        card_restaurante.grid_remove()
+    elif acesso_restaurante:
+        card_restaurante.grid(row=0, column=0, columnspan=2, padx=0)
+        card_hotel.grid_remove()
+    else:
+        card_hotel.grid_remove()
+        card_restaurante.grid_remove()
 
     if sessao.tem_permissao("usuarios.visualizar"):
         btn_usuarios.pack(
@@ -281,6 +335,7 @@ def criar_painel(usuario):
 
 
 def fechar():
+    shutdown_coordinators(timeout=4)
     root.destroy()
 
 
@@ -289,10 +344,20 @@ def fechar():
 # ============================================================
 
 root = tk.Tk()
+design.instalar_roteador_rodinha(root)
+
+
+def inicializar_coordenadores_sync():
+    get_sync_coordinator(root, HOTEL_SYNC_TRACKER, HOTEL_DB, "hotel")
+    get_sync_coordinator(
+        root, RESTAURANTE_SYNC_TRACKER, RESTAURANTE_DB, "restaurante"
+    )
+
+
+root.after_idle(inicializar_coordenadores_sync)
 
 root.title("Proj-Estoque")
-root.geometry("840x570")
-root.minsize(840, 570)
+design.configurar_janela(root, 1100, 740, 900, 640)
 root.resizable(True, True)
 root.configure(bg=FUNDO)
 
@@ -368,8 +433,8 @@ header = ttk.Frame(root)
 
 header.pack(
     fill="x",
-    padx=45,
-    pady=(28, 0)
+    padx=52,
+    pady=(38, 0)
 )
 
 titulo = ttk.Label(
@@ -397,14 +462,15 @@ subtitulo.pack(
 
 usuario_card, usuario_conteudo = criar_card_arredondado(
     root,
-    largura=750,
-    altura=72,
+    largura=996,
+    altura=86,
     raio=14
 )
 
 usuario_card.pack(
-    padx=45,
-    pady=(20, 20)
+    fill="x",
+    padx=52,
+    pady=(26, 24)
 )
 
 usuario_interno = tk.Frame(
@@ -451,16 +517,20 @@ ttk.Label(
     style="Section.TLabel"
 ).pack(
     anchor="w",
-    padx=45
+    padx=52
 )
 
 frame_estabelecimentos = ttk.Frame(root)
 
 frame_estabelecimentos.pack(
-    fill="x",
-    padx=45,
-    pady=(10, 0)
+    fill="both",
+    expand=True,
+    padx=52,
+    pady=(12, 0)
 )
+frame_estabelecimentos.grid_columnconfigure(0, weight=1, uniform="estabelecimento")
+frame_estabelecimentos.grid_columnconfigure(1, weight=1, uniform="estabelecimento")
+frame_estabelecimentos.grid_rowconfigure(0, weight=1)
 
 
 # ============================================================
@@ -469,15 +539,16 @@ frame_estabelecimentos.pack(
 
 card_hotel, conteudo_hotel = criar_card_arredondado(
     frame_estabelecimentos,
-    largura=365,
-    altura=170,
+    largura=480,
+    altura=198,
     raio=16
 )
 
 card_hotel.grid(
     row=0,
     column=0,
-    padx=(0, 8)
+    padx=(0, 10),
+    sticky="nsew",
 )
 
 titulo_hotel = ttk.Label(
@@ -489,7 +560,7 @@ titulo_hotel = ttk.Label(
 titulo_hotel.pack(
     anchor="w",
     padx=20,
-    pady=(19, 3)
+    pady=(24, 5)
 )
 
 descricao_hotel = ttk.Label(
@@ -507,14 +578,15 @@ btn_hotel = criar_botao_arredondado(
     conteudo_hotel,
     "Acessar hotel  →",
     abrir_hotel,
-    largura=325,
-    altura=42,
+    largura=440,
+    altura=48,
     fundo=BRANCO
 )
 
 btn_hotel.pack(
     padx=20,
-    pady=(16, 0)
+    fill="x",
+    pady=(22, 0)
 )
 
 
@@ -524,15 +596,16 @@ btn_hotel.pack(
 
 card_restaurante, conteudo_restaurante = criar_card_arredondado(
     frame_estabelecimentos,
-    largura=365,
-    altura=170,
+    largura=480,
+    altura=198,
     raio=16
 )
 
 card_restaurante.grid(
     row=0,
     column=1,
-    padx=(8, 0)
+    padx=(10, 0),
+    sticky="nsew",
 )
 
 titulo_restaurante = ttk.Label(
@@ -544,7 +617,7 @@ titulo_restaurante = ttk.Label(
 titulo_restaurante.pack(
     anchor="w",
     padx=20,
-    pady=(19, 3)
+    pady=(24, 5)
 )
 
 descricao_restaurante = ttk.Label(
@@ -562,14 +635,15 @@ btn_restaurante = criar_botao_arredondado(
     conteudo_restaurante,
     "Acessar restaurante  →",
     abrir_restaurante,
-    largura=325,
-    altura=42,
+    largura=440,
+    altura=48,
     fundo=BRANCO
 )
 
 btn_restaurante.pack(
     padx=20,
-    pady=(16, 0)
+    fill="x",
+    pady=(22, 0)
 )
 
 
@@ -581,8 +655,8 @@ frame_admin = ttk.Frame(root)
 
 frame_admin.pack(
     fill="x",
-    padx=45,
-    pady=(16, 0)
+    padx=52,
+    pady=(18, 0)
 )
 
 btn_usuarios = criar_botao_arredondado(
@@ -592,7 +666,7 @@ btn_usuarios = criar_botao_arredondado(
     largura=750,
     altura=42,
     cor=BRANCO,
-    cor_hover="#F3F4F6",
+    cor_hover=design.PALETA["surface2"],
     cor_texto=TEXTO,
     raio=10,
     fonte=("Segoe UI", 9, "bold"),
@@ -609,8 +683,8 @@ footer = ttk.Frame(root)
 footer.pack(
     fill="x",
     side="bottom",
-    padx=45,
-    pady=14
+    padx=52,
+    pady=18
 )
 
 btn_sair = criar_botao_arredondado(
@@ -620,7 +694,7 @@ btn_sair = criar_botao_arredondado(
     largura=82,
     altura=36,
     cor=BRANCO,
-    cor_hover="#FEF2F2",
+    cor_hover=design.PALETA["danger_soft"],
     cor_texto=PERIGO,
     raio=9,
     fonte=("Segoe UI", 9, "bold"),
