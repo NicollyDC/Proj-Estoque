@@ -1,31 +1,45 @@
-import sqlite3
+"""Usuários locais. Cada operação possui uma conexão de curta duração."""
+from contextlib import closing
+
 from dados.paths import database_path
+from dados.sqlite_local import conectar as abrir_sqlite, transacao
+
+DB = None
 
 
-DB = database_path("usuarios", "usuarios.db")
+def inicializar(raiz):
+    global DB
+    if DB is not None:
+        raise RuntimeError("Banco de usuários já inicializado.")
+    caminho = database_path("usuarios", "usuarios.db", raiz=raiz)
+    with closing(abrir_sqlite(caminho)) as con:
+        criar_tabelas(con)
+    DB = caminho
 
-DB.parent.mkdir(parents=True, exist_ok=True)
+
+def fechar():
+    global DB
+    DB = None
 
 
 def conectar():
-    con = sqlite3.connect(DB)
-    con.row_factory = sqlite3.Row
-    return con
+    if DB is None:
+        raise RuntimeError("Banco de usuários não inicializado.")
+    return abrir_sqlite(DB)
 
 
 def q(sql, params=()):
-    with conectar() as con:
+    with closing(conectar()) as con:
         return con.execute(sql, params).fetchall()
 
 
 def run(sql, params=()):
-    with conectar() as con:
+    with closing(conectar()) as con, transacao(con):
         con.execute(sql, params)
-        con.commit()
 
 
-def criar_tabelas():
-    with conectar() as con:
+def criar_tabelas(con):
+    with transacao(con):
         con.execute(
             """
             CREATE TABLE IF NOT EXISTS usuarios(
@@ -55,8 +69,3 @@ def criar_tabelas():
             "UPDATE usuarios SET estabelecimento='geral' "
             "WHERE perfil='admin' AND estabelecimento='ambos'"
         )
-
-        con.commit()
-
-
-criar_tabelas()

@@ -1,4 +1,4 @@
-﻿# Python
+# Python
 __pycache__/
 *.py[cod]
 *.pyo
@@ -18,12 +18,36 @@ dist/
 .vscode/
 .idea/
 
+# Dados locais e pontos de recuperação
+*.db
+*.db-*
+*.sqlite
+*.sqlite3
+.recovery-1b/
+
 # Sistema
 *.log
 .env
 .env.*
-!.env.example
+
 .supabase/
 supabase/.temp/
 Thumbs.db
 .DS_Store
+
+# Fiscal e metadados locais
+estoque_hotel/config.py
+estoque_restaurante/config.py
+supabase/.branches/
+*.sqlite3-*
+*.sqlite-*
+*.db3
+*.bak
+*.pfx
+*.key
+*.pem
+*.xml
+*.exe
+*.lnk
+*.tmp
+*.bundle

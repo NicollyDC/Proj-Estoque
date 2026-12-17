@@ -1,44 +1,10 @@
 # -*- mode: python ; coding: utf-8 -*-
+from pathlib import Path
 
-
-a = Analysis(
-    ["main.py"],
-    pathex=[],
-    binaries=[],
-    datas=[],
-    hiddenimports=[],
-    hookspath=[],
-    hooksconfig={},
-    runtime_hooks=[],
-    excludes=[],
-    noarchive=False,
-    optimize=0,
-)
+root = Path(SPECPATH)
+a = Analysis([str(root/"main.py")], pathex=[str(root)], binaries=[], datas=[],
+             hiddenimports=[], excludes=["tkinter", "_tkinter", "PIL"])
 pyz = PYZ(a.pure)
-
-exe = EXE(
-    pyz,
-    a.scripts,
-    [],
-    exclude_binaries=True,
-    name="Proj-Estoque",
-    debug=False,
-    bootloader_ignore_signals=False,
-    strip=False,
-    upx=False,
-    console=False,
-    disable_windowed_traceback=False,
-    argv_emulation=False,
-    target_arch=None,
-    codesign_identity=None,
-    entitlements_file=None,
-)
-coll = COLLECT(
-    exe,
-    a.binaries,
-    a.datas,
-    strip=False,
-    upx=False,
-    upx_exclude=[],
-    name="Proj-Estoque",
-)
+exe = EXE(pyz, a.scripts, [], exclude_binaries=True, name="ProjEstoque",
+          console=False, upx=False, icon=str(root/"ui/assets/brasao-hotel.ico"))
+coll = COLLECT(exe, a.binaries, a.datas, name="ProjEstoque", upx=False)

@@ -12,6 +12,7 @@ import time
 from pathlib import Path
 from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
 from urllib.parse import urlparse
+from uuid import UUID
 
 import requests
 
@@ -138,6 +139,24 @@ class SupabaseClient:
         self._ensure_session()
         return self._request(
             "POST", f"/rest/v1/rpc/{name}", json=parameters, authenticated=True
+        )
+
+    def verificar_bucket_r2(self):
+        self._ensure_session()
+        return self._request(
+            "GET", "/functions/v1/arquivos-r2", authenticated=True,
+            params={"tipo": "verificar"},
+        )
+
+    def enviar_arquivo_r2(self, estabelecimento, tipo, conteudo):
+        if tipo not in {"notas", "backup"}:
+            raise ValueError("Escolha notas ou backup.")
+        estabelecimento = str(UUID(str(estabelecimento)))
+        self._ensure_session()
+        return self._request(
+            "POST", "/functions/v1/arquivos-r2", authenticated=True,
+            params={"tipo": tipo, "estabelecimento": estabelecimento},
+            data=conteudo,
         )
 
     def _ensure_session(self):

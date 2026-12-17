@@ -22,8 +22,8 @@ def data_root():
     return Path(__file__).resolve().parent
 
 
-def database_path(*parts):
+def database_path(*parts, raiz=None):
     """Retorna o caminho de um banco e cria sua pasta, se necessário."""
-    caminho = data_root().joinpath(*parts)
+    caminho = (data_root() if raiz is None else raiz).joinpath(*parts)
     caminho.parent.mkdir(parents=True, exist_ok=True)
     return caminho
