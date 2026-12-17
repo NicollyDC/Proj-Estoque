@@ -173,10 +173,14 @@ begin
    or v_existing.device_id<>p_device_id or v_existing.actor_user_id<>v_actor
    or v_existing.dependencies<>coalesce(p_dependencies,'{}') then
    raise exception 'operation_id_payload_mismatch' using errcode='22023'; end if;
-  if v_existing.state<>'pending_dependency' then return v_existing.result; end if;
+  if v_existing.state<>'pending_dependency' then
+   return v_existing.result || jsonb_build_object('operation_id',p_operation_id);
+  end if;
   if exists(select 1 from unnest(v_existing.dependencies) dep left join public.sync_operations applied
    on applied.operation_id=dep and applied.establishment_id=p_establishment_id
-   where applied.operation_id is null or applied.state<>'applied') then return v_existing.result; end if;
+   where applied.operation_id is null or applied.state<>'applied') then
+   return v_existing.result || jsonb_build_object('operation_id',p_operation_id);
+  end if;
   delete from public.sync_operations where operation_id=p_operation_id;
  end if;
  if exists(select 1 from unnest(coalesce(p_dependencies,'{}'::uuid[])) dep

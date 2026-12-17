@@ -22,12 +22,12 @@ class FakeRoot:
         self.callbacks = {}
         self.cancelled = set()
 
-    def after(self, milliseconds, callback):
+    def call_later_ms(self, milliseconds, callback):
         self._next_id += 1
         self.callbacks[self._next_id] = (milliseconds, callback)
         return self._next_id
 
-    def after_cancel(self, callback_id):
+    def cancel(self, callback_id):
         self.cancelled.add(callback_id)
 
     def run(self, callback_id):

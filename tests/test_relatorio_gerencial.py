@@ -1,5 +1,4 @@
 import sqlite3
-import sqlite3
 import tempfile
 import unittest
 from pathlib import Path
@@ -8,9 +7,8 @@ from dados.estoque import migrar_esquema_destinacao, normalizar_destinacao
 from dados.servicos_produtos import ServicoProdutos
 from dados.sync import SyncTracker
 from sessao import Sessao
-from ui.relatorio_gerencial import (
-    gerar_html_fluxo_individual,
-    gerar_html_relatorio_gerencial,
+from relatorios.impressao import gerar_html_fluxo_individual, gerar_html_relatorio_gerencial
+from relatorios.gerencial import (
     filtrar_detalhes_fluxo,
     obter_dados_relatorio,
     resumir_dados,
@@ -18,8 +16,14 @@ from ui.relatorio_gerencial import (
 
 
 class RelatorioGerencialTests(unittest.TestCase):
+    estabelecimento = "Hotel Lorde Camburi"
+    arquivo = False
+
     def setUp(self):
-        self.con = sqlite3.connect(":memory:")
+        caminho = ":memory:"
+        if self.arquivo:
+            caminho = Path(self.enterContext(tempfile.TemporaryDirectory())) / "estoque.db"
+        self.con = sqlite3.connect(caminho)
         self.con.row_factory = sqlite3.Row
         self.con.execute("PRAGMA foreign_keys=ON")
         self.con.executescript("""
@@ -76,7 +80,7 @@ class RelatorioGerencialTests(unittest.TestCase):
         self.sessao = Sessao()
         self.sessao.iniciar({"id": 1, "usuario": "admin", "nome": "Admin", "perfil": "admin"})
         self.servico = ServicoProdutos(
-            self.con, SyncTracker(self.con), "Hotel Lorde Camburi", self.sessao
+            self.con, SyncTracker(self.con), self.estabelecimento, self.sessao
         )
         self.servico.atualizar_produto(
             1, codigo="P1", nome="Arroz", unidade="kg", minimo=2,
@@ -143,7 +147,7 @@ class RelatorioGerencialTests(unittest.TestCase):
         self.assertAlmostEqual(row["margem_percentual"], 0.5025)
         html = gerar_html_relatorio_gerencial([row], "Hotel")
         self.assertIn("Lucro bruto estimado", html)
-        self.assertIn("Margem bruta estimada", html)
+        self.assertIn("Margem bruta</th>", html)
         self.assertIn("50,25%", html)
 
     def test_zero_stock_uses_last_known_cost_for_margin(self):
@@ -198,10 +202,17 @@ class RelatorioGerencialTests(unittest.TestCase):
         detalhado = gerar_html_relatorio_gerencial(rows, "Hotel", detalhado=True)
         self.assertIn("size: A4 landscape", resumido)
         self.assertIn("font: 12pt Arial", resumido)
+        self.assertIn("margin: 9mm 10mm 12mm", resumido)
+        self.assertIn("padding: 1.5pt 4pt", resumido)
+        self.assertEqual(resumido.count("<table>"), 2)
+        self.assertIn("Preço venda</th>", resumido)
+        self.assertIn("text-align: center", resumido)
+        self.assertNotIn("Estimativa de venda dos produtos para revenda", resumido)
+        self.assertEqual(resumido.count("<td class='produto'>Arroz</td>"), 1)
         self.assertIn("Valor investido em estoque", resumido)
         self.assertNotIn("Custo médio ponderado</th>", resumido)
-        self.assertIn("Custo médio ponderado</th>", detalhado)
-        self.assertIn("Último preço de compra</th>", detalhado)
+        self.assertIn("Custo médio pond.</th>", detalhado)
+        self.assertIn("Últ. preço compra</th>", detalhado)
         self.assertIn("Produtos destinados à revenda", detalhado)
         self.assertIn("Produtos destinados ao uso e consumo", detalhado)
 
@@ -286,7 +297,7 @@ class RelatorioGerencialTests(unittest.TestCase):
             sessao_persistente = Sessao()
             sessao_persistente.iniciar({"id": 1, "usuario": "admin", "nome": "Admin", "perfil": "admin"})
             servico_persistente = ServicoProdutos(
-                persistente, SyncTracker(persistente), "Hotel Lorde Camburi",
+                persistente, SyncTracker(persistente), self.estabelecimento,
                 sessao_persistente,
             )
             servico_persistente.atualizar_produto(

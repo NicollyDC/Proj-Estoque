@@ -13,6 +13,8 @@ import threading
 import time
 import uuid
 
+from dados.sqlite_local import conectar, transacao
+
 
 _TABELAS_SINCRONIZAVEIS = {
     "produtos",
@@ -279,14 +281,19 @@ class SyncTracker:
             for row in rows
         ]
 
+    def _exigir_conexao_livre(self):
+        if self._connection.in_transaction:
+            raise RuntimeError("Conclua a transação local antes de atualizar a sincronização.")
+
     def start_sync(self, limit=None):
         """Marca tentativa ativa sem remover nem confirmar operacoes."""
+        self._exigir_conexao_livre()
         if not self.status().pending_count:
             return []
-        self._connection.execute(
-            "UPDATE sync_metadata SET state='syncing', last_error=NULL WHERE id=1"
-        )
-        self._connection.commit()
+        with transacao(self._connection):
+            self._connection.execute(
+                "UPDATE sync_metadata SET state='syncing', last_error=NULL WHERE id=1"
+            )
         self.notify_listeners()
         return self.pending_operations(limit)
 
@@ -324,6 +331,7 @@ class SyncTracker:
 
         A autorização efetiva e a aplicação da decisão pertencem ao servidor.
         """
+        self._exigir_conexao_livre()
         allowed = {
             "confirm_negative",
             "correct_quantity",
@@ -406,6 +414,7 @@ class SyncTracker:
 
     def apply_sync_response(self, confirmed_operation_ids=(), conflicts=()):
         """Persiste confirmações e conflitos; conflitos não voltam à fila de envio."""
+        self._exigir_conexao_livre()
         ids = tuple(dict.fromkeys(confirmed_operation_ids or ()))
         conflicts = tuple(conflicts or ())
         if not ids and not conflicts:
@@ -510,6 +519,7 @@ class SyncTracker:
 
     def mark_failed(self, error, retry_after_seconds=None):
         """Preserva a fila e persiste o proximo horario para falhas temporarias."""
+        self._exigir_conexao_livre()
         current = self.status().retry_count
         if retry_after_seconds is None:
             retry_count = current
@@ -520,18 +530,18 @@ class SyncTracker:
                 datetime.now().astimezone()
                 + timedelta(seconds=max(0, retry_after_seconds))
             ).isoformat(timespec="seconds")
-        self._connection.execute(
-            """UPDATE sync_metadata
-               SET state='failed', last_error=?, retry_count=?, next_retry_at=?
-               WHERE id=1""",
-            (str(error), retry_count, next_retry_at),
-        )
-        self._connection.commit()
+        with transacao(self._connection):
+            self._connection.execute(
+                """UPDATE sync_metadata
+                   SET state='failed', last_error=?, retry_count=?, next_retry_at=?
+                   WHERE id=1""",
+                (str(error), retry_count, next_retry_at),
+            )
         self.notify_listeners()
 
 
 class SyncCoordinator:
-    """Agenda e executa sincronizacao sem bloquear o loop Tkinter.
+    """Agenda e executa sincronizacao com agendador injetado na thread proprietária.
 
     O transporte e um callable: ``transport(tenant, operations, timeout)``.
     Ele deve processar a lista na ordem recebida, usar operation_id como
@@ -543,7 +553,7 @@ class SyncCoordinator:
 
     def __init__(
         self,
-        root,
+        scheduler,
         tracker,
         database_path,
         tenant,
@@ -557,7 +567,7 @@ class SyncCoordinator:
     ):
         if tenant not in {"hotel", "restaurante"}:
             raise ValueError("Contexto de sincronização desconhecido.")
-        self.root = root
+        self.scheduler = scheduler
         self.tracker = tracker
         self.database_path = str(database_path)
         self.tenant = tenant
@@ -613,7 +623,7 @@ class SyncCoordinator:
     def _cancel_timer(self):
         if self._timer_id is not None:
             try:
-                self.root.after_cancel(self._timer_id)
+                self.scheduler.cancel(self._timer_id)
             except Exception:
                 pass
             self._timer_id = None
@@ -624,7 +634,7 @@ class SyncCoordinator:
                 return
             self._cancel_timer()
             try:
-                self._timer_id = self.root.after(
+                self._timer_id = self.scheduler.call_later_ms(
                     max(0, int(seconds * 1000)), self._due
                 )
             except Exception:
@@ -707,7 +717,7 @@ class SyncCoordinator:
         connection = None
         worker_tracker = None
         try:
-            connection = sqlite3.connect(
+            connection = conectar(
                 self.database_path, timeout=self.request_timeout
             )
             worker_tracker = SyncTracker(connection, initialize=False)
@@ -780,7 +790,7 @@ class SyncCoordinator:
             if self._closed:
                 return
             try:
-                self._poll_id = self.root.after(
+                self._poll_id = self.scheduler.call_later_ms(
                     self.poll_milliseconds, self._poll_worker
                 )
             except Exception:
@@ -846,7 +856,7 @@ class SyncCoordinator:
             self._cancel_timer()
             if self._poll_id is not None:
                 try:
-                    self.root.after_cancel(self._poll_id)
+                    self.scheduler.cancel(self._poll_id)
                 except Exception:
                     pass
                 self._poll_id = None
@@ -884,13 +894,13 @@ def configure_sync_transport(tenant, transport):
         coordinator.set_transport(transport)
 
 
-def get_sync_coordinator(root, tracker, database_path, tenant):
-    key = (tenant, str(database_path), id(root))
+def get_sync_coordinator(scheduler, tracker, database_path, tenant):
+    key = (tenant, str(database_path), id(tracker))
     with _REGISTRY_LOCK:
         coordinator = _COORDINATORS.get(key)
         if coordinator is None:
             coordinator = SyncCoordinator(
-                root,
+                scheduler,
                 tracker,
                 database_path,
                 tenant,

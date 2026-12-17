@@ -1,150 +1,62 @@
-# Controle de Estoque
+# Proj-Estoque
 
-Sistema desktop para controle de estoque desenvolvido em Python, com interface gráfica Tkinter e banco de dados SQLite.
+Aplicação desktop Windows de Nicolly Dias Cruz para controle local de estoque do Hotel e do Restaurante. A interface oficial é PySide6 com Qt Widgets. Os dois estabelecimentos mantêm arquivos SQLite independentes e compartilham autenticação local.
 
-O sistema possui módulos independentes para diferentes estabelecimentos, permitindo que cada um mantenha seus próprios produtos, notas, movimentações e banco de dados.
+## Execução
 
-## 🏢 Estabelecimentos
-
-Atualmente o sistema possui:
-
-* **Hotel**
-* **Restaurante**
-
-Cada estabelecimento possui seu próprio banco de dados SQLite, mantendo os dados completamente separados.
-
-## 🛠️ Tecnologias
-
-* Python
-* Tkinter / ttk
-* SQLite
-* XML
-* Git / GitHub
-* PyInstaller
-
-## 📁 Estrutura do projeto
-
-```text
-Proj-Estoque/
-│
-├── main.py
-│
-├── dados/
-│   ├── hotel/
-│   │   └── database.py
-│   │
-│   └── restaurante/
-│       └── database.py
-│
-├── estoque_hotel/
-│   ├── main.py
-│   ├── app_state.py
-│   ├── utils.py
-│   ├── xml_import.py
-│   ├── consulta_nfe.py
-│   └── ui/
-│       ├── components.py
-│       ├── notas.py
-│       ├── notas_detalhes.py
-│       ├── produtos.py
-│       ├── saidas.py
-│       ├── saida_detalhes.py
-│       └── relatorios.py
-│
-├── estoque_restaurante/
-│   ├── main.py
-│   ├── app_state.py
-│   ├── utils.py
-│   ├── xml_import.py
-│   └── ui/
-│       ├── components.py
-│       ├── notas.py
-│       ├── notas_detalhes.py
-│       ├── produtos.py
-│       ├── saidas.py
-│       ├── saida_detalhes.py
-│       └── relatorios.py
-│
-├── .gitignore
-└── ControleEstoque.spec
-```
-
-## 📦 Funcionalidades
-
-### Produtos
-
-* Cadastro de produtos
-* Código interno
-* Nome
-* Unidade
-* Estoque mínimo
-* Finalidade
-* Ativação/inativação de produtos
-
-### Notas fiscais
-
-* Cadastro e importação de notas fiscais
-* Importação de itens através de XML
-* Armazenamento da chave de acesso da NF-e
-* Vinculação de produtos do fornecedor aos produtos internos
-* Controle de fator de conversão
-
-O XML da NF-e é utilizado durante a importação, mas não é armazenado permanentemente no banco de dados.
-
-### Controle de estoque
-
-O estoque é calculado a partir das entradas e saídas registradas no sistema.
-
-As movimentações consideram:
-
-* Quantidade recebida
-* Fator de conversão
-* Quantidade em estoque
-* Valor total
-* Valor unitário
-* Saídas realizadas
-
-### Custo médio
-
-O sistema utiliza custo médio ponderado para determinar o valor unitário das saídas.
-
-O custo utilizado em uma saída é registrado junto à movimentação, preservando o histórico mesmo quando o custo médio do estoque muda posteriormente.
-
-### Saídas
-
-Permite registrar movimentações de:
-
-* Perda
-* Uso e consumo
-* Venda
-
-O sistema impede a realização de uma saída superior ao estoque disponível.
-
-### Relatórios
-
-Possui relatórios de movimentação e estoque com filtros por:
-
-* Semana
-* Mês
-* Ano
-* Tipo de movimentação
-* Produto
-
-## 📦 Dependências Python
-
-Instale as dependências no mesmo Python usado para iniciar o sistema (Python 3.14):
+Use Python 3.14 e PowerShell na raiz do projeto. Ambiente validado com Python 3.14.7 e PySide6 6.10.2.
 
 ```powershell
-py -3.14 -m pip install -r requirements.txt
-py -3.14 main.py
+python -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
+.\.venv\Scripts\python.exe main.py --demo
 ```
 
-Se o comando `py -3.14` não estiver disponível, use o executável completo do Python 3.14:
+- **Demonstração** — `python main.py --demo` cria dados temporários, informa a senha aleatória e descarta o diretório ao sair.
+- **Operação** — `python main.py` abre os bancos persistentes. No primeiro acesso a uma base de usuários vazia, crie o administrador geral. Não há senha padrão. Use as credenciais cadastradas para entrar e escolha o estabelecimento.
+- **Verificação** — `python main.py --verificar` executa login e relatório com dados temporários e encerra com código 0 em caso de sucesso.
+
+Os comandos abreviados pressupõem o ambiente virtual ativado. No Windows, o executável `dist\ProjEstoque-Qt\ProjEstoque.exe` aceita os mesmos argumentos. Preserve a pasta completa, inclusive `_internal`.
+
+## Onde ficam os dados
+
+A variável PROJ_ESTOQUE_DATA_DIR tem prioridade. Sem ela, o código-fonte usa a pasta dados do projeto e o executável usa `%LOCALAPPDATA%\Proj-Estoque\dados`. Os caminhos relativos são `hotel/estoque.db`, `restaurante/estoque.db` e `usuarios/usuarios.db`. Executar sem argumentos pode criar ou atualizar os bancos locais. Não há cópia automática entre essas raízes.
+
+Para desenvolvimento persistente, use uma pasta nova e exclusiva no processo de teste.
 
 ```powershell
-& "$env:LOCALAPPDATA\Programs\Python\Python314\python.exe" -m pip install -r requirements.txt
-& "$env:LOCALAPPDATA\Programs\Python\Python314\python.exe" main.py
+$env:PROJ_ESTOQUE_DATA_DIR = Join-Path $env:TEMP ([guid]::NewGuid().ToString())
+.\.venv\Scripts\python.exe main.py
 ```
+
+## Funcionalidades e limites
+
+Cadastro de produtos, conversões, ajustes, entradas, vínculos de fornecedores, importação de XML, saídas, administração, dashboard e relatórios com impressão HTML A4. A fila de sincronização registra operações locais. Não há envio remoto ativo. A consulta por chave usa uma resposta XML de teste somente na demonstração. Na operação use Importar XML.
+
+## Configuração fiscal privada
+
+Os arquivos locais `estoque_hotel/config.py` e `estoque_restaurante/config.py` ficam fora do Git e do pacote. A instalação nesta árvore mantém a leitura da constante CNPJ_ESTABELECIMENTO como texto de 14 dígitos. Em uma instalação separada use as variáveis PROJ_ESTOQUE_CNPJ_HOTEL e PROJ_ESTOQUE_CNPJ_RESTAURANTE, que têm prioridade, ou as mesmas subpastas junto ao executável fora de dist. Na ausência de identificação, a importação fica bloqueada. O modo de demonstração usa identificadores fictícios.
+
+## Estrutura
+
+- `main.py` e `apresentacao/` — inicialização, sessão, telas, workers, modelos e tema.
+- `dados/` — serviços de aplicação, regras de estoque, autenticação, persistência, auditoria e sincronização.
+- `relatorios/` — consultas, transformações, cálculos e HTML compartilhados.
+- `estoque_hotel/config.py` e `estoque_restaurante/config.py` — identificação fiscal.
+- `tests/migration/` — laboratório descartável com proteção contra bancos externos e rede.
+- `docs/migration/` — decisões, resultados e procedimentos de recuperação.
+
+## Regressão e build
+
+```powershell
+.\.venv\Scripts\python.exe -I -B tests/migration/run.py
+.\.venv\Scripts\python.exe -I -B tests/migration/run.py qt
+.\.venv\Scripts\python.exe -m pip install -r requirements-build.txt
+.\.venv\Scripts\python.exe -I -B tests/migration/empacotar.py
+.\.venv\Scripts\python.exe -I -B tests/migration/validar_pacote.py
+```
+
+Faça o build em uma área limpa. O validador cria uma pasta nova e preserva as anteriores. Para rever a versão já gerada, use `validar_pacote.py --retestar`. Consulte [Fase 7](docs/migration/FASE_7.md) antes de distribuir e [recuperação](docs/migration/ROLLBACK.md) antes de substituir uma versão.
 
 ## Ambiente local do Supabase
 
@@ -158,7 +70,7 @@ A configuração é opcional e ainda não conecta o login ou a sincronização d
    npm install --global deno
    ```
 
-3. Copie `.env.example` para `.env`.
+3. Crie um arquivo local `.env`.
 4. Execute a CLI local e consulte o estado:
 
    ```powershell
@@ -174,48 +86,3 @@ A configuração é opcional e ainda não conecta o login ou a sincronização d
 O cliente Python lê `.env` a partir da pasta raiz do projeto; variáveis definidas no Windows têm prioridade. Não compartilhe o conteúdo de `.env` nem coloque chaves `service_role` ou `secret` nele. A função administrativa também exige Deno para execução local. Se o Docker solicitar a ativação de um recurso do Windows, faça essa alteração em um terminal de administrador e reinicie o computador quando puder.
 
 Esta preparação usa somente a instância local. Não execute `supabase link` ou `supabase db push` para um projeto remoto durante esta etapa.
-
-## 🧾 NF-e
-
-A importação de NF-e utiliza a chave de acesso de 44 dígitos para consultar os dados da nota.
-
-Cada estabelecimento possui validação própria do destinatário, evitando que notas destinadas a outro estabelecimento sejam importadas para o banco incorreto.
-
-Os dados dos dois estabelecimentos são mantidos separados.
-
-## Executável Windows
-
-Instale as dependências de build e gere o pacote em uma pasta:
-
-```powershell
-python -m pip install -r requirements-build.txt
-python -m PyInstaller --noconfirm --clean ProjEstoque.spec
-```
-
-O executável ficará em `dist/Proj-Estoque/Proj-Estoque.exe`. Distribua a pasta completa `dist/Proj-Estoque`, não apenas o arquivo `.exe`.
-
-No executável, os bancos ficam em `%LOCALAPPDATA%\Proj-Estoque\dados`, separados dos arquivos do programa para sobreviver a atualizações. Os bancos não são embutidos no pacote. Para esta máquina, copie os bancos existentes para essa pasta antes do primeiro uso; em um novo computador, o aplicativo cria bancos locais vazios e permite cadastrar o primeiro administrador.
-
-A sincronização com Supabase ainda não está conectada ao login ou à fila local. Portanto, cada instalação do executável opera somente com seus bancos SQLite locais até a integração remota ser concluída. Não distribua cópias dos bancos atuais para vários computadores como forma de sincronização.
-
-## 🚧 Próximos passos
-
-O projeto está sendo desenvolvido de forma incremental.
-
-Entre os próximos recursos planejados estão:
-
-* Sistema de login e controle de acesso
-* Registro de operações
-* Sessões de usuário
-* Sincronização com banco de dados em nuvem
-* Controle de alterações
-* Integração mais completa com serviços fiscais
-* Melhorias na distribuição do aplicativo
-
-## 👩‍💻 Desenvolvimento
-
-Projeto desenvolvido por **Nicolly Dias Cruz**.
-
-GitHub:
-
-**NicollyDC/Proj-Estoque**
