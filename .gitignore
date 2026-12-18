@@ -51,3 +51,9 @@ supabase/.branches/
 *.lnk
 *.tmp
 *.bundle
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+tests/visual_clone_*/

@@ -118,65 +118,6 @@ def gerar_periodos(modo, de, ate, atual=None):
     return []
 
 
-def buscar_compras(q, inicio, fim):
-    rows = q("""
-        SELECT
-            COALESCE(SUM(i.valor_total), 0) AS total
-        FROM itens i
-        JOIN notas n
-            ON n.id = i.nota_id
-        WHERE date(n.data)
-              BETWEEN date(?) AND date(?)
-    """, (
-        inicio.strftime("%Y-%m-%d"),
-        fim.strftime("%Y-%m-%d"),
-    ))
-
-    if not rows:
-        return 0
-
-    return rows[0]["total"] or 0
-
-
-def buscar_saidas(q, inicio, fim, tipo_filtro):
-    inicio_txt = inicio.strftime("%Y-%m-%d")
-    fim_txt = fim.strftime("%Y-%m-%d")
-
-    if tipo_filtro is None:
-        rows = q("""
-            SELECT
-                COALESCE(SUM(isd.subtotal), 0) AS total
-            FROM itens_saida isd
-            JOIN saidas s
-                ON s.id = isd.saida_id
-            WHERE date(s.data_hora)
-                  BETWEEN date(?) AND date(?)
-        """, (
-            inicio_txt,
-            fim_txt,
-        ))
-    else:
-        rows = q("""
-            SELECT
-                COALESCE(SUM(isd.subtotal), 0) AS total
-            FROM itens_saida isd
-            JOIN saidas s
-                ON s.id = isd.saida_id
-            WHERE date(s.data_hora)
-                  BETWEEN date(?) AND date(?)
-              AND s.tipo=?
-        """, (
-            inicio_txt,
-            fim_txt,
-            tipo_filtro,
-        ))
-
-    if not rows:
-        return 0
-
-    return rows[0]["total"] or 0
-
-
 def buscar_detalhes(q, inicio, fim, tipo_filtro):
     inicio_txt = inicio.strftime("%Y-%m-%d")
     fim_txt = fim.strftime("%Y-%m-%d")

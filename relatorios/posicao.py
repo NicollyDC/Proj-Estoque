@@ -54,34 +54,6 @@ def gerar_html_estoque(rows, estabelecimento, cnpj, dinheiro, numero):
 <div class="rodape">Relatório gerado pelo Controle de Estoque - {html.escape(estabelecimento)}.</div></body></html>"""
 
 
-def texto_previa_estoque(rows, estabelecimento, cnpj, dinheiro, numero):
-    estados = [status_estoque(row["estoque"], row["minimo"])[0] for row in rows]
-    baixos = estados.count("⚠ Estoque baixo")
-    zerados = estados.count("✕ Sem estoque")
-    valor_total = sum(float(row["estoque"] or 0) * float(row["valor_unitario"] or 0) for row in rows)
-    linhas = [
-        "RELATÓRIO DE ESTOQUE",
-        f"Controle de Estoque - {estabelecimento}",
-        f"CNPJ: {cnpj}",
-        f"Período: Posição atual    Gerado em: {datetime.now().strftime('%d/%m/%Y %H:%M')}",
-        "",
-        f"Produtos: {len(rows)}    Estoque baixo: {baixos}    Sem estoque: {zerados}    Valor total: {dinheiro(valor_total)}",
-        "",
-        f"{'Código':<14}{'Produto':<30}{'Unidade':<10}{'Quantidade em estoque':>23}{'Estoque mínimo':>16}{'Valor unitário':>18}{'Valor total':>16}  Situação",
-        "-" * 140,
-    ]
-    for row, status in zip(rows, estados):
-        qtd = float(row["estoque"] or 0)
-        linhas.append(
-            f"{str(row['codigo'] or '')[:13]:<14}{str(row['nome'] or '')[:29]:<30}"
-            f"{str(row['unidade'] or '')[:9]:<10}{numero(qtd):>15}{numero(row['minimo']):>16}"
-            f"{dinheiro(row['valor_unitario']):>18}{dinheiro(qtd * float(row['valor_unitario'] or 0)):>16}  {status}"
-        )
-    if not rows:
-        linhas.append("Nenhum produto cadastrado.")
-    return "\n".join(linhas)
-
-
 def consultar_saidas(consultar, fields):
     conditions, params = [], []
     start, end = fields["de"].strip(), fields["ate"].strip()

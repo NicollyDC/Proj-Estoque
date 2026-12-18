@@ -4,6 +4,8 @@ Aplicação desktop Windows de Nicolly Dias Cruz para controle local de estoque 
 
 ## Execução
 
+O ícone usado por `ProjEstoque.spec` fica em `apresentacao/assets/`. Preserve os diretórios locais `estoque_hotel/` e `estoque_restaurante/` com as configurações fiscais. Consulte o [registro da limpeza](docs/migration/FASE_8.md) antes de descartar arquivos locais.
+
 Use Python 3.14 e PowerShell na raiz do projeto. Ambiente validado com Python 3.14.7 e PySide6 6.10.2.
 
 ```powershell
